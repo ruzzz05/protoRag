@@ -183,3 +183,7 @@ python rag.py index             # calcula embeddings y reescribe protoRag\index\
 - Chunking de longitud fija (4000 caracteres), sin solape.
 - Sin reranker ni evaluación automática de calidad.
 - `1010.4548v2` no tiene chunks (solo PDF y metadata), así que no entra al índice.
+
+## Licencia
+
+[PolyForm Noncommercial 1.0.0](LICENSE): uso, copia y modificación libres para fines no comerciales. Uso comercial no permitido.
