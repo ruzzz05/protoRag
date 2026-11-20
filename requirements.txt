@@ -1,0 +1,5 @@
+numpy==2.5.4
+openai==3.35.1
+arxiv==4.0.1
+pydantic==2.14.1
+pydantic-ai-slim[openai]==2.57.0
