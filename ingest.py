@@ -6,8 +6,9 @@ import sys
 import numpy as np
 from openai import OpenAI
 
-from config import (DATA_DIR, EMBED_BATCH, EMBED_MAX_CHARS, EMBED_MODEL,
-                    EXCLUDED_TYPES, INDEX_DIR, LM_API_KEY, LM_BASE_URL)
+from config import (DATA_DIR, EMBED_BATCH, EMBED_DOC_PREFIX, EMBED_MAX_CHARS,
+                    EMBED_MODEL, EXCLUDED_TYPES, INDEX_DIR, LM_API_KEY, LM_BASE_URL)
+from index_meta import write_meta
 
 
 def clean_latex(text: str) -> str:
@@ -77,7 +78,7 @@ def load_records() -> list[dict]:
 def embed_texts(client: OpenAI, texts: list[str]) -> np.ndarray:
     vectors = []
     for i in range(0, len(texts), EMBED_BATCH):
-        batch = [t[:EMBED_MAX_CHARS] for t in texts[i:i + EMBED_BATCH]]
+        batch = [EMBED_DOC_PREFIX + t[:EMBED_MAX_CHARS] for t in texts[i:i + EMBED_BATCH]]
         resp = client.embeddings.create(model=EMBED_MODEL, input=batch)
         vectors.extend(d.embedding for d in resp.data)
         print(f"  embeddings {min(i + EMBED_BATCH, len(texts))}/{len(texts)}", flush=True)
@@ -106,6 +107,7 @@ def build_index(limit: int | None = None, dry_run: bool = False) -> None:
     np.save(INDEX_DIR / "vectors.npy", vectors)
     (INDEX_DIR / "records.json").write_text(
         json.dumps(records, ensure_ascii=False), encoding="utf-8")
+    write_meta(INDEX_DIR, n_records=len(records), dim=int(vectors.shape[1]))
     print(f"Índice guardado en {INDEX_DIR} ({vectors.shape[0]} x {vectors.shape[1]})")
 
 

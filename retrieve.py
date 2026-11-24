@@ -2,11 +2,13 @@
 import json
 import math
 import re
+import sys
 from collections import Counter, defaultdict
 
 import numpy as np
 
-from config import INDEX_DIR, LM_API_KEY, LM_BASE_URL, EMBED_MODEL
+from config import EMBED_MODEL, EMBED_QUERY_PREFIX, INDEX_DIR, LM_API_KEY, LM_BASE_URL
+from index_meta import check_meta
 
 STOPWORDS = set("the a an of and or in on for to is are be by with as at from that this we it its "
                 "can such which these those there then thus let where when".split())
@@ -24,6 +26,14 @@ class Index:
         self.records = json.loads((index_dir / "records.json").read_text(encoding="utf-8"))
         vec_path = index_dir / "vectors.npy"
         self.vectors = np.load(vec_path) if vec_path.exists() else None
+
+        warnings, dense_ok = check_meta(
+            index_dir, len(self.records),
+            None if self.vectors is None else self.vectors.shape[0])
+        for w in warnings:
+            print(f"AVISO: {w}", file=sys.stderr)
+        if not dense_ok:
+            self.vectors = None
 
         # BM25: índice invertido term -> [(doc, tf)]
         self.postings: dict[str, list[tuple[int, int]]] = defaultdict(list)
@@ -54,8 +64,8 @@ class Index:
         from openai import OpenAI
         if self._client is None:
             self._client = OpenAI(base_url=LM_BASE_URL, api_key=LM_API_KEY)
-        v = np.asarray(self._client.embeddings.create(model=EMBED_MODEL, input=[query]).data[0].embedding,
-                       dtype=np.float32)
+        resp = self._client.embeddings.create(model=EMBED_MODEL, input=[EMBED_QUERY_PREFIX + query])
+        v = np.asarray(resp.data[0].embedding, dtype=np.float32)
         return v / (np.linalg.norm(v) + 1e-12)
 
     def search(self, query: str, k: int = 6, arxiv: str | None = None,
