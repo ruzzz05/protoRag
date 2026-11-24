@@ -1,38 +1,36 @@
-# RAG sobre artículos arXiv — paquete completo
+# protoRag — RAG sobre artículos de arXiv
 
-Este paquete hace dos cosas:
-
-1. **Buscar y descargar artículos de arXiv** (`protoV3.py`). Filtra los relevantes con un LLM local, descarga PDF y código LaTeX, y trocea el LaTeX en chunks.
-2. **Preguntar sobre esos artículos** (`protoRag/`). Recupera fragmentos con búsqueda híbrida (BM25 + embeddings) y un LLM local responde citando `[n]`.
+Pregunta sobre un conjunto de artículos y recibe una respuesta con citas `[n]`. Recupera fragmentos con búsqueda híbrida (BM25 + embeddings) y un LLM local responde usando solo esos fragmentos.
 
 Todo corre en local con **LM Studio**. No se usa ninguna API externa.
+
+Este repositorio incluye también `protoV3.py`, que busca y descarga los artículos y los trocea en chunks. Es el mismo script del módulo independiente [protoV3](https://github.com/ruzzz05/protoV3), copiado aquí para que protoRag funcione solo.
 
 ## Contenido
 
 ```
-RAG_completo/
-├── README.md              ← este archivo
-├── requirements.txt       ← dependencias de Python
-├── protoV3.py             ← búsqueda y descarga de arXiv + troceado en chunks
-├── protoRag/              ← RAG
-│   ├── config.py          ← rutas, URL de LM Studio y nombres de modelo
-│   ├── ingest.py          ← construye el índice
-│   ├── retrieve.py        ← búsqueda híbrida BM25 + coseno con fusión RRF
-│   ├── rag.py             ← interfaz de línea de comandos
-│   └── index/
-│       ├── records.json   ← chunks indexados
-│       └── vectors.npy    ← embeddings, un vector por chunk
-└── arxiv_output1/         ← no incluida en el repo: la genera protoV3.py (ver Parte A)
-    └── <arxiv_id>_<version>/
-        ├── chunks_v3.json
-        └── metadata.json
+protoRag/
+├── README.md
+├── requirements.txt
+├── protoV3.py          búsqueda, descarga y chunking de artículos (genera arxiv_output1/)
+├── config.py           rutas, URL de LM Studio, modelos y prefijos
+├── ingest.py           construye el índice
+├── index_meta.py       guarda y comprueba qué modelo creó el índice
+├── retrieve.py         búsqueda híbrida BM25 + coseno con fusión RRF
+├── rag.py              línea de comandos
+├── visualizar_embeddings.py
+├── tests/              pruebas sin LM Studio
+├── arxiv_output1/      la crea protoV3.py (no está en el repo)
+└── index/              la crea `rag.py index` (no está en el repo)
+    ├── records.json    chunks indexados
+    ├── vectors.npy     un vector por chunk
+    └── meta.json       modelo y prefijos con los que se creó
 ```
 
-El índice ya viene construido, así que para hacer preguntas **no hace falta reindexar**. Los artículos no se incluyen en el repositorio: para reindexar o añadir artículos, ejecuta antes `protoV3.py` (Parte A).
+El índice no se incluye en el repositorio: hay que construirlo (ver Paso 5).
 
 ## Requisitos
 
-- Windows 10/11 (los comandos son de PowerShell; en otro sistema cambian solo las rutas y la activación del entorno).
 - Python 3.11 o superior (probado con 3.13).
 - LM Studio: https://lmstudio.ai
 - Unos 5 GB de disco libres para los modelos.
@@ -40,29 +38,21 @@ El índice ya viene construido, así que para hacer preguntas **no hace falta re
 
 ## Paso 1 — Descargar los modelos en LM Studio
 
-Abre LM Studio, ve a la pestaña **Discover** (lupa) y descarga estos dos modelos:
+En LM Studio, pestaña **Discover**:
 
 | Uso | Buscar | Modelo exacto | Tamaño aprox. |
 |---|---|---|---|
 | LLM (respuestas y filtro de relevancia) | `NVIDIA-Nemotron-3-Nano-4B-GGUF` | `lmstudio-community/NVIDIA-Nemotron-3-Nano-4B-GGUF`, cuantización **Q4_K_M** | 2.7 GB |
 | Embeddings (búsqueda) | `nomic-embed-text-v1.5` | `nomic-ai/nomic-embed-text-v1.5-GGUF`, cuantización **Q4_K_M** | 81 MB |
 
-Recomendado: usar estos dos modelos. El índice incluido se generó con el de embeddings `nomic-embed-text-v1.5`.
-
 ## Paso 2 — Cargar los modelos y arrancar el servidor
 
 1. En LM Studio ve a **Developer** (o **Local Server**).
 2. Carga los dos modelos a la vez.
-3. Arranca el servidor. Debe escuchar en `http://localhost:1234/v1` (puerto por defecto) y dejarse abierto mientras se usa el paquete.
-4. Comprueba los identificadores abriendo `http://localhost:1234/v1/models` en el navegador. Deben aparecer:
-   - `text-embedding-nomic-embed-text-v1.5`
-   - `nvidia/nemotron-3-nano-4b`
+3. Arranca el servidor en `http://localhost:1234/v1` y déjalo abierto.
+4. Comprueba los identificadores en `http://localhost:1234/v1/models`. Deben aparecer `text-embedding-nomic-embed-text-v1.5` y `nvidia/nemotron-3-nano-4b`. Si son otros, define las variables del Paso 4.
 
-   Si LM Studio muestra otros nombres, define las variables del paso 4 con esos nombres.
-
-## Paso 3 — Instalar dependencias de Python
-
-Desde la carpeta `RAG_completo`:
+## Paso 3 — Instalar dependencias
 
 ```powershell
 python -m venv .venv
@@ -74,7 +64,7 @@ Si PowerShell bloquea la activación, usa `.venv\Scripts\activate.bat` desde `cm
 
 ## Paso 4 — Configuración (opcional)
 
-Con los modelos recomendados no hace falta configurar nada. `protoRag\config.py` lee estas variables de entorno:
+Con los modelos recomendados no hace falta configurar nada. `config.py` lee estas variables de entorno:
 
 | Variable | Valor por defecto |
 |---|---|
@@ -82,98 +72,87 @@ Con los modelos recomendados no hace falta configurar nada. `protoRag\config.py`
 | `LM_API_KEY` | `lm-studio` |
 | `EMBED_MODEL` | `text-embedding-nomic-embed-text-v1.5` |
 | `LLM_MODEL` | `nvidia/nemotron-3-nano-4b` |
-| `RAG_DATA_DIR` | `arxiv_output1` de esta carpeta |
+| `EMBED_DOC_PREFIX` | `search_document: ` |
+| `EMBED_QUERY_PREFIX` | `search_query: ` |
+| `RAG_DATA_DIR` | `arxiv_output1` junto a `config.py`; si no existe, `arxiv_output1` de la carpeta superior |
 
-Ejemplo en PowerShell (solo la sesión actual):
+Los prefijos son necesarios para `nomic-embed-text-v1.5`: se antepone `search_document: ` a cada texto que se indexa y `search_query: ` a cada pregunta. Con otro modelo de embeddings, déjalos vacíos y reindexa:
+
+```powershell
+$env:EMBED_MODEL = "otro-modelo"
+$env:EMBED_DOC_PREFIX = ""
+$env:EMBED_QUERY_PREFIX = ""
+python rag.py index
+```
+
+Ejemplo para otro nombre de LLM (solo la sesión actual):
 
 ```powershell
 $env:LLM_MODEL = "nombre-que-muestre-lm-studio"
 ```
 
-**Importante:** si cambias el modelo de embeddings, el índice incluido deja de ser válido y hay que reindexar (ver “Reconstruir el índice”).
+### Control de modelo del índice
 
-## Parte A — Buscar y descargar artículos (protoV3)
+`rag.py index` guarda en `index/meta.json` el modelo de embeddings y los prefijos usados. Al buscar, protoRag lo compara con la configuración actual:
 
-Busca en arXiv, usa el LLM para decidir cuáles son relevantes, descarga los relevantes y genera sus chunks en `arxiv_output1\`.
+- **Modelo distinto:** avisa y desactiva la búsqueda densa (solo BM25), porque los vectores no son comparables.
+- **Prefijos distintos, o índice sin `meta.json`:** avisa de que la calidad baja y hay que reindexar.
+- **`vectors.npy` y `records.json` con distinto número de filas:** error, el índice está corrupto.
 
-Antes de ejecutar, edita en `protoV3.py` la función `main()`:
+## Paso 5 — Obtener artículos y construir el índice
 
-```python
-selected_category = "ALL"
-keywords = ["convolutional codes", "erasure"]   # cambia por tu tema
-search_field = "abs"
-max_results = 100
-```
-
-Y el texto `RESEARCH_CONTEXT` (cerca del inicio del archivo), que describe qué artículos son relevantes para el LLM.
-
-Ejecución desde `RAG_completo`, con el entorno activado:
+### Buscar y descargar artículos
 
 ```powershell
-python protoV3.py                          # búsqueda, filtro LLM, descarga y chunking
-python protoV3.py --rechunk                # regenera chunks sin LLM ni descargas
+python protoV3.py --keywords "convolutional codes" "erasure"
 ```
 
-Los resultados se escriben en `arxiv_output1\` de esta misma carpeta, que es donde los lee el RAG. Para incorporar artículos nuevos al RAG, después de `protoV3.py` hay que reindexar.
+Escribe `arxiv_output1\<id>\` (`metadata.json`, `chunks_v3.json`, PDF). El tema que cuenta como relevante lo define `RESEARCH_CONTEXT` en `protoV3.py`, o `--context` / `--context-file`. Detalles y fuentes adicionales (Science Direct, IEEE, Springer): README de [protoV3](https://github.com/ruzzz05/protoV3). Para ejecutarlo en esta carpeta, usa la copia de `protoV3.py` que hay aquí.
 
-## Parte B — Preguntar sobre los artículos (RAG)
-
-Todos los comandos se ejecutan desde `RAG_completo\protoRag`, con el entorno activado:
+### Construir el índice
 
 ```powershell
-cd protoRag
-..\.venv\Scripts\activate
+python rag.py index --dry-run   # cuenta los chunks sin llamar a LM Studio
+python rag.py index             # calcula embeddings y escribe index/
 ```
 
-### Ver los chunks recuperados
+`index` necesita LM Studio con el modelo de embeddings cargado. Hay que repetirlo si cambian los datos, el modelo o los prefijos.
+
+## Uso
 
 ```powershell
 python rag.py search "what is the erasure channel" -k 6
-```
-
-Muestra los `k` chunks más relevantes con su puntuación RRF y coseno.
-
-### Hacer una pregunta
-
-```powershell
 python rag.py ask "¿Qué es un código convolucional sobre Z4?" -k 6
-```
-
-La respuesta cita los fragmentos como `[1]`, `[2]`… Al final se listan las fuentes.
-
-### Filtrar por artículo o por tipo de bloque
-
-```powershell
 python rag.py ask "..." --arxiv 2302.08644
 python rag.py ask "..." --types math_result,proof,article
 ```
 
-Tipos presentes en el índice actual (1499 chunks): `paragraph` (770), `math_result` (362: teoremas, lemas, definiciones), `equation` (256), `proof` (53), `figure` (21), `list` (15), `table` (4), `algorithm` (2), `code` (2), `abstract` y `article` (título + abstract de cada paper).
-
-### Reconstruir el índice
-
-Solo si cambian los datos (`arxiv_output1\`) o el modelo de embeddings:
-
-```powershell
-python rag.py index --dry-run   # cuenta los chunks sin llamar a LM Studio
-python rag.py index             # calcula embeddings y reescribe protoRag\index\
-```
-
-`index` necesita LM Studio con el modelo de embeddings cargado.
+- `search` muestra los `k` chunks más relevantes con puntuación RRF y coseno.
+- `ask` pasa esos chunks al LLM y responde citando `[1]`, `[2]`…; al final lista las fuentes.
+- Tipos de chunk: `paragraph`, `math_result` (teoremas, lemas, definiciones), `equation`, `proof`, `figure`, `list`, `table`, `algorithm`, `code`, `abstract` y `article` (título + abstract de cada paper).
 
 ## Cómo funciona
 
-1. **Ingesta (`ingest.py`).** Lee `arxiv_output1\*\chunks_v3.json` y `metadata.json`. Excluye bibliografía, headings y frontmatter. Añade un chunk `article` por artículo (título + abstract). Cada chunk se embebe como título + sección + etiqueta + texto, normalizado, y se guarda en `vectors.npy`.
-2. **Recuperación (`retrieve.py`).** Dos rankings: BM25 propio (sin dependencias) y similitud coseno con el embedding de la pregunta, fusionados con RRF (k=60). Sin `vectors.npy`, solo BM25.
-3. **Respuesta (`rag.py`).** Los chunks se pasan al LLM con instrucciones de usar solo el contexto, citar `[n]` y decir cuando la respuesta no está en el contexto. Temperatura 0.1.
+1. **Ingesta (`ingest.py`).** Lee `arxiv_output1\*\chunks_v3.json` y `metadata.json`. Excluye bibliografía, headings y frontmatter. Añade un chunk `article` por artículo. Cada chunk se embebe como `search_document: ` + título + sección + etiqueta + texto, normalizado, y se guarda en `vectors.npy`. Escribe `meta.json`.
+2. **Recuperación (`retrieve.py`).** Comprueba `meta.json`. Dos rankings: BM25 propio y similitud coseno con el embedding de `search_query: ` + pregunta, fusionados con RRF (k=60). Sin `vectors.npy`, solo BM25.
+3. **Respuesta (`rag.py`).** Los chunks pasan al LLM con instrucciones de usar solo el contexto, citar `[n]` y decir cuándo la respuesta no está. Temperatura 0.1.
+
+## Pruebas
+
+```powershell
+python -m unittest discover -s tests -v
+```
+
+No necesitan LM Studio.
 
 ## Solución de problemas
 
 | Síntoma | Causa probable | Solución |
 |---|---|---|
-| `Connection refused` | El servidor de LM Studio no está en marcha | Paso 2: arranca el servidor en el puerto 1234 |
+| `Connection refused` | El servidor de LM Studio no está en marcha | Paso 2 |
 | Error 404 o `model not found` | Identificador distinto | Mira `http://localhost:1234/v1/models` y define `LLM_MODEL` o `EMBED_MODEL` |
-| Resultados incoherentes | Modelo de embeddings distinto al del índice | Usa `nomic-embed-text-v1.5` o reindexa |
+| `AVISO: ... no tiene meta.json` o prefijos distintos | Índice creado antes de los prefijos o con otra configuración | `python rag.py index` |
+| `AVISO: ... Búsqueda densa desactivada` | Modelo de embeddings distinto del del índice | Reindexa o vuelve al modelo original |
 | `Sin resultados.` | La consulta no comparte términos con el índice | Reformula la pregunta |
 | La primera respuesta tarda | Carga del modelo en memoria | Es normal |
 
@@ -182,7 +161,7 @@ python rag.py index             # calcula embeddings y reescribe protoRag\index\
 - LaTeX crudo: las macros `\newcommand` no se expanden.
 - Chunking de longitud fija (4000 caracteres), sin solape.
 - Sin reranker ni evaluación automática de calidad.
-- `1010.4548v2` no tiene chunks (solo PDF y metadata), así que no entra al índice.
+- Solo los artículos de arXiv tienen chunks; los de otras fuentes de `protoV3` no entran en el índice.
 
 ## Licencia
 
