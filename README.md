@@ -15,6 +15,8 @@ protoRag/
 ├── protoV3.py          búsqueda, descarga y chunking de artículos (genera arxiv_output1/)
 ├── resultados.py       resultados y resumen de cada búsqueda (usado por protoV3.py)
 ├── zotero_local.py     envío a Zotero (usado por protoV3.py --zotero)
+├── busqueda.json       parámetros de la búsqueda de protoV3.py
+├── contextos/          criterios de relevancia para el LLM
 ├── config.py           rutas, URL de LM Studio, modelos y prefijos
 ├── ingest.py           construye el índice
 ├── index_meta.py       guarda y comprueba qué modelo creó el índice
@@ -106,7 +108,7 @@ $env:LLM_MODEL = "nombre-que-muestre-lm-studio"
 ### Buscar y descargar artículos
 
 ```powershell
-python protoV3.py        # menú para elegir las fuentes; tema MoE por defecto
+python protoV3.py        # parámetros en busqueda.json; un menú pregunta las fuentes
 ```
 
 Escribe `arxiv_output1\<fuente>\<id>\` (`metadata.json`, `chunks_v3.json`, PDF) y el resumen de la búsqueda en `arxiv_output1\busquedas\`. El tema que cuenta como relevante lo define `RESEARCH_CONTEXT` en `protoV3.py`, o `--context` / `--context-file`. Detalles y fuentes adicionales (Science Direct, IEEE, Springer): README de [protoV3](https://github.com/ruzzz05/protoV3). Para ejecutarlo en esta carpeta, usa la copia de `protoV3.py` que hay aquí.
