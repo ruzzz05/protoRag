@@ -15,6 +15,7 @@ protoRag/
 ├── protoV3.py          búsqueda, descarga y chunking de artículos (genera arxiv_output1/)
 ├── resultados.py       resultados y resumen de cada búsqueda (usado por protoV3.py)
 ├── zotero_local.py     envío a Zotero (usado por protoV3.py --zotero)
+├── registro.py         artículos ya revisados, para repartir una búsqueda en sesiones
 ├── busqueda.json       parámetros de la búsqueda de protoV3.py
 ├── contextos/          criterios de relevancia para el LLM
 ├── config.py           rutas, URL de LM Studio, modelos y prefijos
