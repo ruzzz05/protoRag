@@ -13,6 +13,8 @@ protoRag/
 ├── README.md
 ├── requirements.txt
 ├── protoV3.py          búsqueda, descarga y chunking de artículos (genera arxiv_output1/)
+├── resultados.py       resultados y resumen de cada búsqueda (usado por protoV3.py)
+├── zotero_local.py     envío a Zotero (usado por protoV3.py --zotero)
 ├── config.py           rutas, URL de LM Studio, modelos y prefijos
 ├── ingest.py           construye el índice
 ├── index_meta.py       guarda y comprueba qué modelo creó el índice
@@ -34,7 +36,7 @@ El índice no se incluye en el repositorio: hay que construirlo (ver Paso 5).
 - Python 3.11 o superior (probado con 3.13).
 - LM Studio: https://lmstudio.ai
 - Unos 5 GB de disco libres para los modelos.
-- Internet solo para descargar los modelos y para `protoV3.py` (arxiv.org).
+- Internet solo para descargar los modelos y para `protoV3.py` (arXiv y, con clave de API, Science Direct, IEEE y Springer).
 
 ## Paso 1 — Descargar los modelos en LM Studio
 
@@ -107,7 +109,7 @@ $env:LLM_MODEL = "nombre-que-muestre-lm-studio"
 python protoV3.py --keywords "convolutional codes" "erasure"
 ```
 
-Escribe `arxiv_output1\<id>\` (`metadata.json`, `chunks_v3.json`, PDF). El tema que cuenta como relevante lo define `RESEARCH_CONTEXT` en `protoV3.py`, o `--context` / `--context-file`. Detalles y fuentes adicionales (Science Direct, IEEE, Springer): README de [protoV3](https://github.com/ruzzz05/protoV3). Para ejecutarlo en esta carpeta, usa la copia de `protoV3.py` que hay aquí.
+Escribe `arxiv_output1\<fuente>\<id>\` (`metadata.json`, `chunks_v3.json`, PDF) y el resumen de la búsqueda en `arxiv_output1\busquedas\`. El tema que cuenta como relevante lo define `RESEARCH_CONTEXT` en `protoV3.py`, o `--context` / `--context-file`. Detalles y fuentes adicionales (Science Direct, IEEE, Springer): README de [protoV3](https://github.com/ruzzz05/protoV3). Para ejecutarlo en esta carpeta, usa la copia de `protoV3.py` que hay aquí.
 
 ### Construir el índice
 
@@ -133,7 +135,7 @@ python rag.py ask "..." --types math_result,proof,article
 
 ## Cómo funciona
 
-1. **Ingesta (`ingest.py`).** Lee `arxiv_output1\*\chunks_v3.json` y `metadata.json`. Excluye bibliografía, headings y frontmatter. Añade un chunk `article` por artículo. Cada chunk se embebe como `search_document: ` + título + sección + etiqueta + texto, normalizado, y se guarda en `vectors.npy`. Escribe `meta.json`.
+1. **Ingesta (`ingest.py`).** Lee `chunks_v3.json` y `metadata.json` de `arxiv_output1\<fuente>\<id>\` y del formato antiguo `arxiv_output1\<id>\` (si un artículo está en los dos, usa el primero). Excluye bibliografía, headings y frontmatter. Añade un chunk `article` por artículo. Cada chunk se embebe como `search_document: ` + título + sección + etiqueta + texto, normalizado, y se guarda en `vectors.npy`. Escribe `meta.json`.
 2. **Recuperación (`retrieve.py`).** Comprueba `meta.json`. Dos rankings: BM25 propio y similitud coseno con el embedding de `search_query: ` + pregunta, fusionados con RRF (k=60). Sin `vectors.npy`, solo BM25.
 3. **Respuesta (`rag.py`).** Los chunks pasan al LLM con instrucciones de usar solo el contexto, citar `[n]` y decir cuándo la respuesta no está. Temperatura 0.1.
 

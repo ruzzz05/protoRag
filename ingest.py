@@ -40,9 +40,21 @@ def make_record(ch: dict, title: str) -> dict:
     }
 
 
+def find_chunk_files(data_dir) -> list:
+    """chunks_v3.json en <data>/<fuente>/<id>/ y en <data>/<id>/ (formato antiguo).
+
+    Si un artículo está en los dos sitios, se usa solo el de la carpeta por fuente.
+    """
+    found = {}
+    for pattern in ("*/*/chunks_v3.json", "*/chunks_v3.json"):
+        for path in sorted(data_dir.glob(pattern)):
+            found.setdefault(path.parent.name, path)
+    return [found[name] for name in sorted(found)]
+
+
 def load_records() -> list[dict]:
     records = []
-    for chunks_file in sorted(DATA_DIR.glob("*/chunks_v3.json")):
+    for chunks_file in find_chunk_files(DATA_DIR):
         meta_file = chunks_file.parent / "metadata.json"
         meta = json.loads(meta_file.read_text(encoding="utf-8")) if meta_file.exists() else {}
         title = meta.get("title") or ""

@@ -4,3 +4,5 @@ __pycache__/
 *.log
 arxiv_output1/
 index/
+.env
+.zotero_key.json
