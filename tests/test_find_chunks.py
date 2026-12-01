@@ -7,6 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+import config  # noqa: E402
 import ingest  # noqa: E402
 
 
@@ -30,6 +31,11 @@ class FindChunkFiles(unittest.TestCase):
         make(root, "1111.1111v1")
         nested = make(root, "arxiv", "1111.1111v1")
         self.assertEqual(ingest.find_chunk_files(root), [nested])
+
+
+class DataFolder(unittest.TestCase):
+    def test_default_data_folder_is_called_outputs(self):
+        self.assertEqual(config._default_data_dir().name, "outputs")
 
 
 if __name__ == "__main__":

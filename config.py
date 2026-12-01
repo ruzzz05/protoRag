@@ -6,11 +6,11 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 
 def _default_data_dir() -> Path:
-    """arxiv_output1 junto a este módulo si existe; si no, en la carpeta superior."""
-    for candidate in (HERE / "arxiv_output1", ROOT / "arxiv_output1"):
+    """outputs junto a este módulo si existe; si no, en la carpeta superior."""
+    for candidate in (HERE / "outputs", ROOT / "outputs"):
         if candidate.exists():
             return candidate
-    return HERE / "arxiv_output1"
+    return HERE / "outputs"
 
 
 # Carpeta con <arxiv_id>/chunks_v3.json y metadata.json (salida de protoV3.py)

@@ -12,10 +12,11 @@ Este repositorio incluye también `protoV3.py`, que busca y descarga los artícu
 protoRag/
 ├── README.md
 ├── requirements.txt
-├── protoV3.py          búsqueda, descarga y chunking de artículos (genera arxiv_output1/)
+├── protoV3.py          búsqueda, descarga y chunking de artículos (genera outputs/)
 ├── resultados.py       resultados y resumen de cada búsqueda (usado por protoV3.py)
 ├── zotero_local.py     envío a Zotero (usado por protoV3.py --zotero)
 ├── registro.py         artículos ya revisados, para repartir una búsqueda en sesiones
+├── pdfs.py             busca por vías permitidas los PDF que falten
 ├── busqueda.json       parámetros de la búsqueda de protoV3.py
 ├── contextos/          criterios de relevancia para el LLM
 ├── config.py           rutas, URL de LM Studio, modelos y prefijos
@@ -25,7 +26,7 @@ protoRag/
 ├── rag.py              línea de comandos
 ├── visualizar_embeddings.py
 ├── tests/              pruebas sin LM Studio
-├── arxiv_output1/      la crea protoV3.py (no está en el repo)
+├── outputs/      la crea protoV3.py (no está en el repo)
 └── index/              la crea `rag.py index` (no está en el repo)
     ├── records.json    chunks indexados
     ├── vectors.npy     un vector por chunk
@@ -79,7 +80,7 @@ Con los modelos recomendados no hace falta configurar nada. `config.py` lee esta
 | `LLM_MODEL` | `nvidia/nemotron-3-nano-4b` |
 | `EMBED_DOC_PREFIX` | `search_document: ` |
 | `EMBED_QUERY_PREFIX` | `search_query: ` |
-| `RAG_DATA_DIR` | `arxiv_output1` junto a `config.py`; si no existe, `arxiv_output1` de la carpeta superior |
+| `RAG_DATA_DIR` | `outputs` junto a `config.py`; si no existe, `outputs` de la carpeta superior |
 
 Los prefijos son necesarios para `nomic-embed-text-v1.5`: se antepone `search_document: ` a cada texto que se indexa y `search_query: ` a cada pregunta. Con otro modelo de embeddings, déjalos vacíos y reindexa:
 
@@ -112,7 +113,7 @@ $env:LLM_MODEL = "nombre-que-muestre-lm-studio"
 python protoV3.py        # parámetros en busqueda.json; un menú pregunta las fuentes
 ```
 
-Escribe `arxiv_output1\<fuente>\<id>\` (`metadata.json`, `chunks_v3.json`, PDF) y el resumen de la búsqueda en `arxiv_output1\busquedas\`. El tema que cuenta como relevante lo define `RESEARCH_CONTEXT` en `protoV3.py`, o `--context` / `--context-file`. Detalles y fuentes adicionales (Science Direct, IEEE, Springer): README de [protoV3](https://github.com/ruzzz05/protoV3). Para ejecutarlo en esta carpeta, usa la copia de `protoV3.py` que hay aquí.
+Escribe `outputs\<fuente>\<id>\` (`metadata.json`, `chunks_v3.json`, PDF) y el resumen de la búsqueda en `outputs\busquedas\`. El tema que cuenta como relevante lo define `RESEARCH_CONTEXT` en `protoV3.py`, o `--context` / `--context-file`. Detalles y fuentes adicionales (Science Direct, IEEE, Springer): README de [protoV3](https://github.com/ruzzz05/protoV3). Para ejecutarlo en esta carpeta, usa la copia de `protoV3.py` que hay aquí.
 
 ### Construir el índice
 
@@ -138,7 +139,7 @@ python rag.py ask "..." --types math_result,proof,article
 
 ## Cómo funciona
 
-1. **Ingesta (`ingest.py`).** Lee `chunks_v3.json` y `metadata.json` de `arxiv_output1\<fuente>\<id>\` y del formato antiguo `arxiv_output1\<id>\` (si un artículo está en los dos, usa el primero). Excluye bibliografía, headings y frontmatter. Añade un chunk `article` por artículo. Cada chunk se embebe como `search_document: ` + título + sección + etiqueta + texto, normalizado, y se guarda en `vectors.npy`. Escribe `meta.json`.
+1. **Ingesta (`ingest.py`).** Lee `chunks_v3.json` y `metadata.json` de `outputs\<fuente>\<id>\` y del formato antiguo `outputs\<id>\` (si un artículo está en los dos, usa el primero). Excluye bibliografía, headings y frontmatter. Añade un chunk `article` por artículo. Cada chunk se embebe como `search_document: ` + título + sección + etiqueta + texto, normalizado, y se guarda en `vectors.npy`. Escribe `meta.json`.
 2. **Recuperación (`retrieve.py`).** Comprueba `meta.json`. Dos rankings: BM25 propio y similitud coseno con el embedding de `search_query: ` + pregunta, fusionados con RRF (k=60). Sin `vectors.npy`, solo BM25.
 3. **Respuesta (`rag.py`).** Los chunks pasan al LLM con instrucciones de usar solo el contexto, citar `[n]` y decir cuándo la respuesta no está. Temperatura 0.1.
 
