@@ -21,11 +21,13 @@ protoRag/
 ├── contextos/          criterios de relevancia para el LLM
 ├── config.py           rutas, URL de LM Studio, modelos y prefijos
 ├── ingest.py           construye el índice
+├── pdf_chunks.py       genera chunks desde el PDF cuando no hay LaTeX
+├── automatico.py       pasos tras la búsqueda: PDF a mano, chunks desde PDF e índice
 ├── index_meta.py       guarda y comprueba qué modelo creó el índice
 ├── retrieve.py         búsqueda híbrida BM25 + coseno con fusión RRF
 ├── rag.py              línea de comandos
 ├── visualizar_embeddings.py
-├── tests/              pruebas sin LM Studio
+├── tests/              pruebas de protoRag y protoV3, sin red ni LM Studio
 ├── outputs/      la crea protoV3.py (no está en el repo)
 └── index/              la crea `rag.py index` (no está en el repo)
     ├── records.json    chunks indexados
@@ -41,6 +43,49 @@ El índice no se incluye en el repositorio: hay que construirlo (ver Paso 5).
 - LM Studio: https://lmstudio.ai
 - Unos 5 GB de disco libres para los modelos.
 - Internet solo para descargar los modelos y para `protoV3.py` (arXiv y, con clave de API, Science Direct, IEEE y Springer).
+
+## Guía rápida: de la búsqueda a las preguntas
+
+Antes: LM Studio con el servidor en marcha, los tres modelos descargados (`nvidia/nemotron-3-nano-4b`, `text-embedding-nomic-embed-text-v1.5` y GLM-OCR) y, para guardar en Zotero, Zotero abierto.
+
+**1. Buscar.** Un solo comando, desde esta carpeta:
+
+```powershell
+python protoV3.py
+```
+
+Hace solo:
+
+| Paso | Qué pasa |
+|---|---|
+| Búsqueda y filtro | Consulta las fuentes y evalúa con el LLM lo que no estuviera revisado |
+| Descarga | PDF abiertos y, en arXiv, LaTeX y sus chunks |
+| PDF puestos a mano | Recoge los de `outputs\descargas\` y los coloca en su artículo |
+| Chunks desde PDF | Cambia `nemotron` por GLM-OCR, genera los que falten y vuelve a cargar `nemotron` |
+| Índice | Lo rehace si hay chunks nuevos (más de un cuarto de hora con unos 200 artículos) |
+
+**2. Añadir los PDF cerrados (a mano).** No se pueden descargar automáticamente.
+
+1. Abre `pdf_pendientes.md`, dentro de la carpeta de la búsqueda en `outputs\busquedas\`.
+2. Descarga cada PDF desde su enlace con tu acceso.
+3. Déjalos en `outputs\descargas\`, con cualquier nombre. De Springer, descarga el capítulo, no el libro entero (el libro no se reconoce).
+4. Ejecuta:
+
+```powershell
+python automatico.py --zotero
+```
+
+Los reconoce por DOI o título, los mueve a su carpeta, los envía a Zotero, genera sus chunks y rehace el índice. Los que no reconozca se quedan en `descargas\`. Un PDF de una sola página se ignora (suele ser la vista previa).
+
+**3. Preguntar:**
+
+```powershell
+python rag.py ask "tu pregunta"
+```
+
+- `python protoV3.py --no-rag` busca sin hacer los chunks desde PDF ni el índice.
+- Generar chunks desde PDF carga mucho el equipo: portátil enchufado, ventilado y con el trabajo guardado.
+- Si algo falla (GLM-OCR sin descargar, LM Studio parado), la búsqueda queda guardada, se explica el motivo y se puede repetir con `python automatico.py`.
 
 ## Paso 1 — Descargar los modelos en LM Studio
 
@@ -78,6 +123,7 @@ Con los modelos recomendados no hace falta configurar nada. `config.py` lee esta
 | `LM_API_KEY` | `lm-studio` |
 | `EMBED_MODEL` | `text-embedding-nomic-embed-text-v1.5` |
 | `LLM_MODEL` | `nvidia/nemotron-3-nano-4b` |
+| `OCR_MODEL` | `glm-ocr` |
 | `EMBED_DOC_PREFIX` | `search_document: ` |
 | `EMBED_QUERY_PREFIX` | `search_query: ` |
 | `RAG_DATA_DIR` | `outputs` junto a `config.py`; si no existe, `outputs` de la carpeta superior |
@@ -115,6 +161,30 @@ python protoV3.py        # parámetros en busqueda.json; un menú pregunta las f
 
 Escribe `outputs\<fuente>\<id>\` (`metadata.json`, `chunks_v3.json`, PDF) y el resumen de la búsqueda en `outputs\busquedas\`. El tema que cuenta como relevante lo define `RESEARCH_CONTEXT` en `protoV3.py`, o `--context` / `--context-file`. Detalles y fuentes adicionales (Science Direct, IEEE, Springer): README de [protoV3](https://github.com/ruzzz05/protoV3). Para ejecutarlo en esta carpeta, usa la copia de `protoV3.py` que hay aquí.
 
+### Chunks desde PDF (artículos sin LaTeX)
+
+```powershell
+python pdf_chunks.py                # todos los que tienen PDF y no tienen chunks
+python pdf_chunks.py --limit 5      # solo 5, para probar
+python pdf_chunks.py <carpeta>      # uno concreto, por el nombre de su carpeta
+```
+
+PyMuPDF4LLM saca los bloques de cada página y se trocean con el mismo constructor que el LaTeX. GLM-OCR convierte las fórmulas a LaTeX y lee las páginas escaneadas.
+
+- Necesita LM Studio con el servidor en marcha y **GLM-OCR**: ficheros `GLM-OCR-Q8_0.gguf` y `mmproj-GLM-OCR-Q8_0.gguf` de [ggml-org/GLM-OCR-GGUF](https://huggingface.co/ggml-org/GLM-OCR-GGUF) (unos 1,4 GB). Con 4 GB de memoria gráfica no caben a la vez que el LLM: descarga `nemotron` de memoria antes y vuelve a cargarlo después. Desde la terminal:
+
+```powershell
+lms unload nvidia/nemotron-3-nano-4b
+lms load glm-ocr --context-length 8192 --identifier glm-ocr
+```
+
+- `--no-ocr` funciona sin GLM-OCR: las fórmulas quedan como texto ilegible y no se leen escaneos.
+- Escribe `chunks_v3.json` en la carpeta del artículo, con `"source_format": "pdf"`. Nunca sobrescribe los chunks de LaTeX; `--force` rehace solo los generados desde PDF.
+- Se puede interrumpir con `Ctrl+C` y volver a ejecutar: sigue con los que faltan.
+- Tarda entre medio minuto y un minuto por artículo, más si está escaneado.
+- Los campos `refs`, `cites` y `labels` quedan vacíos.
+- PyMuPDF4LLM tiene licencia AGPL-3.0; revísala antes de distribuir protoRag con esta función.
+
 ### Construir el índice
 
 ```powershell
@@ -149,7 +219,7 @@ python rag.py ask "..." --types math_result,proof,article
 python -m unittest discover -s tests -v
 ```
 
-No necesitan LM Studio.
+No necesitan LM Studio, red ni claves.
 
 ## Solución de problemas
 
@@ -167,7 +237,7 @@ No necesitan LM Studio.
 - LaTeX crudo: las macros `\newcommand` no se expanden.
 - Chunking de longitud fija (4000 caracteres), sin solape.
 - Sin reranker ni evaluación automática de calidad.
-- Solo los artículos de arXiv tienen chunks; los de otras fuentes de `protoV3` no entran en el índice.
+- Solo arXiv da chunks desde LaTeX; los demás artículos entran en el índice si se generan con `pdf_chunks.py`, con menos precisión en secciones, teoremas y fórmulas.
 
 ## Licencia
 

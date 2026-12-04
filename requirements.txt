@@ -4,6 +4,9 @@ arxiv==4.0.1
 pydantic==2.14.1
 pydantic-ai-slim[openai]==2.57.0
 
+# Solo para pdf_chunks.py (chunks desde PDF). Licencia AGPL-3.0
+pymupdf4llm==2.2
+
 # Solo para visualizar_embeddings.py
 scikit-learn==1.9.1
 plotly==7.1.0

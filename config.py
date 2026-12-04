@@ -22,6 +22,8 @@ LM_BASE_URL = os.environ.get("LM_BASE_URL", "http://localhost:1234/v1")
 LM_API_KEY = os.environ.get("LM_API_KEY", "lm-studio")
 EMBED_MODEL = os.environ.get("EMBED_MODEL", "text-embedding-nomic-embed-text-v1.5")
 LLM_MODEL = os.environ.get("LLM_MODEL", "nvidia/nemotron-3-nano-4b")
+# Modelo que lee fórmulas y páginas escaneadas en pdf_chunks.py.
+OCR_MODEL = os.environ.get("OCR_MODEL", "glm-ocr")
 
 # nomic-embed-text-v1.5 necesita un prefijo según la tarea: "search_document: " para
 # los textos que se indexan y "search_query: " para las preguntas. Con otro modelo de

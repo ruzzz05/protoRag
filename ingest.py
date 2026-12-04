@@ -93,7 +93,9 @@ def embed_texts(client: OpenAI, texts: list[str]) -> np.ndarray:
         batch = [EMBED_DOC_PREFIX + t[:EMBED_MAX_CHARS] for t in texts[i:i + EMBED_BATCH]]
         resp = client.embeddings.create(model=EMBED_MODEL, input=batch)
         vectors.extend(d.embedding for d in resp.data)
-        print(f"  embeddings {min(i + EMBED_BATCH, len(texts))}/{len(texts)}", flush=True)
+        done = min(i + EMBED_BATCH, len(texts))
+        if (i // EMBED_BATCH) % 20 == 0 or done == len(texts):   # sin llenar la consola
+            print(f"  embeddings {done}/{len(texts)}", flush=True)
     arr = np.asarray(vectors, dtype=np.float32)
     return arr / (np.linalg.norm(arr, axis=1, keepdims=True) + 1e-12)
 
