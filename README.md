@@ -1,4 +1,4 @@
-# protoRag — RAG sobre artículos de arXiv
+# protoRag — RAG sobre artículos científicos
 
 Pregunta sobre un conjunto de artículos y recibe una respuesta con citas `[n]`. Recupera fragmentos con búsqueda híbrida (BM25 + embeddings) y un LLM local responde usando solo esos fragmentos.
 
@@ -196,16 +196,43 @@ python rag.py index             # calcula embeddings y escribe index/
 
 ## Uso
 
+Una vez por sesión, arrancar el servidor y ver qué modelos hay cargados:
+
 ```powershell
-python rag.py search "what is the erasure channel" -k 6
-python rag.py ask "¿Qué es un código convolucional sobre Z4?" -k 6
-python rag.py ask "..." --arxiv 2302.08644
-python rag.py ask "..." --types math_result,proof,article
+lms server start
+lms ps
+```
+
+Deben estar `nvidia/nemotron-3-nano-4b` y `text-embedding-nomic-embed-text-v1.5`. Cargar solo el que falte (cargar uno ya cargado crea una segunda copia):
+
+```powershell
+lms load nvidia/nemotron-3-nano-4b --context-length 8192
+lms load text-embedding-nomic-embed-text-v1.5
+```
+
+Desde esta carpeta, con el entorno activado:
+
+```powershell
+python rag.py search "load balancing loss in mixture of experts" -k 6
+python rag.py ask "How does MixLoRA keep the load balanced across experts?" -k 6
+python rag.py ask "What is the main contribution?" --arxiv 2404.15159
+python rag.py search "LoRA router" --types equation,article
 ```
 
 - `search` muestra los `k` chunks más relevantes con puntuación RRF y coseno.
 - `ask` pasa esos chunks al LLM y responde citando `[1]`, `[2]`…; al final lista las fuentes.
 - Tipos de chunk: `paragraph`, `math_result` (teoremas, lemas, definiciones), `equation`, `proof`, `figure`, `list`, `table`, `algorithm`, `code`, `abstract` y `article` (título + abstract de cada paper).
+- `--arxiv` filtra por el identificador de un artículo; para los de otras fuentes es el nombre de su carpeta. La salida antepone `arxiv:` a todos, aunque sean de Springer o IEEE.
+
+### Cómo comprobar si responde bien
+
+1. Preguntar en inglés: los artículos están en inglés.
+2. Usar preguntas cuya respuesta se conozca de un artículo concreto.
+3. Mirar en «Fuentes» si aparece ese artículo.
+4. Abrir su PDF y comprobar que la cita dice lo que afirma la respuesta. El modelo es pequeño y puede equivocarse o mezclar artículos.
+5. Preguntar algo que no esté en los artículos: debería decir que la respuesta no está.
+
+Las preguntas buenas, con su artículo esperado, sirven para la evaluación pendiente.
 
 ## Cómo funciona
 
