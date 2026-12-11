@@ -123,6 +123,19 @@ def build_index(limit: int | None = None, dry_run: bool = False) -> None:
         json.dumps(records, ensure_ascii=False), encoding="utf-8")
     write_meta(INDEX_DIR, n_records=len(records), dim=int(vectors.shape[1]))
     print(f"Índice guardado en {INDEX_DIR} ({vectors.shape[0]} x {vectors.shape[1]})")
+    draw_map()
+
+
+def draw_map() -> None:
+    """Mapa 3D del índice. Un fallo aquí no afecta al índice ya guardado."""
+    try:
+        import mapa       # aquí: scikit-learn y plotly solo hacen falta para el mapa
+        print("Dibujando el mapa del índice (unos minutos)...", flush=True)
+        path = mapa.build_map(INDEX_DIR)
+        if path:
+            print(f"Mapa guardado en {path}")
+    except Exception as e:
+        print(f"No se pudo dibujar el mapa: {type(e).__name__}: {e}")
 
 
 if __name__ == "__main__":

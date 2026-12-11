@@ -23,6 +23,8 @@ protoRag/
 ├── ingest.py           construye el índice
 ├── pdf_chunks.py       genera chunks desde el PDF cuando no hay LaTeX
 ├── automatico.py       pasos tras la búsqueda: PDF a mano, chunks desde PDF e índice
+├── mapa.py             mapa 3D del índice (index/mapa.html)
+├── citas.py            número de citas de los artículos relevantes (OpenAlex)
 ├── index_meta.py       guarda y comprueba qué modelo creó el índice
 ├── retrieve.py         búsqueda híbrida BM25 + coseno con fusión RRF
 ├── rag.py              línea de comandos
@@ -233,6 +235,28 @@ python rag.py search "LoRA router" --types equation,article
 5. Preguntar algo que no esté en los artículos: debería decir que la respuesta no está.
 
 Las preguntas buenas, con su artículo esperado, sirven para la evaluación pendiente.
+
+## Mapa del índice
+
+Cada `python rag.py index` termina dibujando `index/mapa.html`. Para abrirlo, doble clic, o:
+
+```powershell
+start index\mapa.html
+```
+
+- Cada punto es un fragmento; los que están cerca hablan de cosas parecidas. Los rombos blancos son los resúmenes de los artículos.
+- Colores por tema (agrupado automáticamente, con tres palabras características), por fuente o por tipo.
+- Se puede girar, acercar, buscar un artículo por su título y hacer clic en un punto para leerlo.
+- Funciona sin conexión. Contiene texto de los artículos: no publicarlo.
+- Tarda unos minutos. Para rehacer solo el mapa: `python mapa.py`.
+
+## Citas de OpenAlex
+
+```powershell
+python citas.py
+```
+
+Escribe `outputs\citas.csv` ordenado por citas. Busca por DOI y por título (para encontrar la versión publicada de un preprint). Sin clave, OpenAlex da una cuota diaria pequeña compartida por toda la red: la columna `titulo_comprobado` dice `no` en los que se quedaron sin buscar por título. Con una clave gratuita de [openalex.org](https://openalex.org/settings/api) en `.env` (`OPENALEX_API_KEY`) hay más cuota.
 
 ## Cómo funciona
 
