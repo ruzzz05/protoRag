@@ -26,6 +26,8 @@ protoRag/
 ├── mapa.py             mapa 3D del índice (index/mapa.html)
 ├── citas.py            número de citas de los artículos relevantes (OpenAlex)
 ├── citas_html.py       página con gráficos y tabla de las citas (outputs/citas.html)
+├── calidad.py          filtro de calidad: cuartil JCR de las revistas y rango ICORE de los congresos
+├── panel.py            una sola página (outputs/panel.html) con citas, calidad y mapa del índice
 ├── recall.py           mide si la búsqueda encuentra lo esperado (recall@k)
 ├── index_meta.py       guarda y comprueba qué modelo creó el índice
 ├── retrieve.py         búsqueda híbrida BM25 + coseno con fusión RRF
@@ -259,6 +261,17 @@ python citas.py
 ```
 
 Escribe `outputs\citas.csv` ordenado por citas y la página `outputs\citas.html` (doble clic para abrirla: gráficos por citas y por fuente, los 10 más citados y una tabla que se ordena y se filtra; funciona sin conexión). Para rehacer solo la página: `python citas_html.py`. Busca por DOI y por título (para encontrar la versión publicada de un preprint). Sin clave, OpenAlex frena las búsquedas por título: el programa reintenta y, si aun así quedan, la columna `titulo_comprobado` dice `no`; al volver a ejecutarlo sigue por esos. Para recalcular todo, borrar `citas.csv`. Conviene una clave gratuita de [openalex.org](https://openalex.org/settings/api) en `.env` (`OPENALEX_API_KEY`).
+
+## Filtro de calidad (JCR e ICORE) y panel
+
+```powershell
+python calidad.py     # outputs\calidad.csv
+python panel.py       # outputs\panel.html
+```
+
+`calidad.py` toma los artículos publicados de `citas.csv` (los preprints sin versión publicada no entran), mira en OpenAlex si el origen es revista, congreso o colección de libros, y decide: pasan las revistas **Q1 y Q2** de JCR y los congresos **A\* y A** de ICORE; lo que no se puede decidir queda como «revisar». Necesita en `outputs\`, sin subirlos a GitHub: `jcr_revistas.csv` (columnas `revista_jcr;issn;eissn;categoria;edicion;jif_2025;cuartil`, sacado del filtro por ISSN de [JCR](https://jcr.clarivate.com/jcr/browse-journals), que admite hasta 600 ISSN) e `icore2026.csv` (export oficial de [CORE](https://portal.core.edu.au/conf-ranks/), edición ICORE2026). El cuartil que da JCR para una revista con varias categorías es el mejor.
+
+`panel.py` junta en `outputs\panel.html` tres pestañas: citas, calidad y el mapa 3D de `index\mapa.html`. El mapa va enlazado por ruta, así que el panel debe quedarse en `outputs\`. Contiene principios de fragmentos de artículos: no publicarlo.
 
 ## Medir la búsqueda (recall@k)
 
