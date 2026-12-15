@@ -27,6 +27,14 @@ class Page(unittest.TestCase):
         self.assertEqual([r["t"] for r in self.data(html)], ["A", "B"])
         self.assertEqual(self.data(html)[1]["c"], 0)
 
+    def test_preprints_are_the_ones_without_a_venue_other_than_arxiv(self):
+        def made(venue):
+            r = row("1", "A")
+            r["publicado_en"] = venue
+            return r
+        html = citas_html.build_html([made("arXiv"), made(""), made("arXiv.org"), made("ACL")])
+        self.assertEqual([r["p"] for r in self.data(html)], [True, True, True, False])
+
     def test_manual_figures_are_marked(self):
         html = citas_html.build_html([row("3", "A", openalex="Semantic Scholar")])
         self.assertEqual(self.data(html)[0]["k"], "Semantic Scholar")

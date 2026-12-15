@@ -57,13 +57,17 @@ a{color:#8fb4ff;text-decoration:none}a:hover{text-decoration:underline}
 .pill{display:inline-block;padding:1px 8px;border-radius:99px;font-size:12px;color:#0d1017;font-weight:600}
 .count{color:#7b86a3;font-size:12px;margin-left:auto}
 .note{color:#7b86a3;font-size:12px;margin-top:10px}
+.pre{background:repeating-linear-gradient(45deg,#3a4262,#3a4262 3px,#1b2132 3px,#1b2132 6px)}
+.sw{display:inline-flex;gap:8px;align-items:center;color:#b7c0d8;font-size:13px;cursor:pointer;margin-bottom:16px}
+.sw input{flex:none;min-width:0;accent-color:#6f9bff}
 </style></head><body>
 <h1>Citas de los artículos relevantes</h1>
 <p class="sub" id="sub"></p>
+<label class="sw"><input type="checkbox" id="withpre"><span>Contar también los preprints (<b id="npre"></b>, rayados en el gráfico)</span></label>
 <div class="cards" id="cards"></div>
 <div class="grid">
   <div class="panel"><h2>Cuántos artículos según sus citas</h2><div id="dist"></div>
-    <p class="note">Clic en una barra para filtrar la tabla.</p></div>
+    <p class="note">Clic en una barra para filtrar la tabla. Rayado = preprints, sin versión publicada.</p></div>
   <div class="panel"><h2>Por fuente</h2><div id="src"></div><div class="legend" id="legend"></div></div>
 </div>
 <div class="panel top" style="margin-bottom:14px"><h2>Los 10 más citados</h2><div id="top"></div></div>
@@ -90,15 +94,19 @@ const el = (tag, props = {}, kids = []) => {
   for (const [k, v] of Object.entries(props)) k === "text" ? e.textContent = v : e[k] = v;
   kids.forEach(k => e.append(k)); return e;
 };
-const state = {q: "", s: "", b: "", key: "c", dir: -1};
+const state = {q: "", s: "", b: "", key: "c", dir: -1, pre: false};
+const view = () => state.pre ? D : D.filter(r => !r.p);
 const sources = [...new Set(D.map(r => r.s))];
 const median = a => { const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m-1] + s[m]) / 2; };
 
 document.getElementById("sub").textContent = "Generado el __DATE__ · fuente: OpenAlex y Semantic Scholar";
-const cards = [[D.length, "artículos"], [D.reduce((a, r) => a + r.c, 0), "citas en total"],
-  [median(D.map(r => r.c)), "mediana por artículo"], [D.filter(r => r.c >= 20).length, "con 20 o más citas"],
-  [D.filter(r => r.c === 0).length, "sin ninguna cita"]];
-cards.forEach(([n, t]) => document.getElementById("cards").append(el("div", {className: "card"}, [el("b", {text: n}), el("span", {text: t})])));
+function drawCards() {
+  const V = view(), box = document.getElementById("cards"); box.replaceChildren();
+  [[V.length, state.pre ? "artículos (con preprints)" : "artículos publicados"], [V.reduce((a, r) => a + r.c, 0), "citas en total"],
+   [median(V.map(r => r.c)), "mediana por artículo"], [V.filter(r => r.c >= 20).length, "con 20 o más citas"],
+   [V.filter(r => r.c === 0).length, "sin ninguna cita"]]
+    .forEach(([n, t]) => box.append(el("div", {className: "card"}, [el("b", {text: n}), el("span", {text: t})])));
+}
 
 function bar(parts) {
   const total = parts.reduce((a, p) => a + p[0], 0) || 1;
@@ -107,10 +115,16 @@ function bar(parts) {
 }
 function drawDist() {
   const box = document.getElementById("dist"); box.replaceChildren();
-  const counts = BUCKETS.map((b, i) => D.filter(r => bucket(r.c) === i).length), max = Math.max(...counts);
-  counts.forEach((n, i) => {
-    const bars = el("div", {className: "bar"}); const f = el("i"); f.style.width = (100 * n / max) + "%"; f.style.background = BCOL[i]; bars.append(f);
-    const row = el("div", {className: "row" + (state.b === String(i) ? " on" : "")}, [el("span", {className: "lab", text: BUCKETS[i][0]}), bars, el("span", {className: "num", text: n})]);
+  const own = BUCKETS.map((b, i) => D.filter(r => bucket(r.c) === i && !r.p).length);
+  const pre = BUCKETS.map((b, i) => D.filter(r => bucket(r.c) === i && r.p).length);
+  const max = Math.max(...own.map((n, i) => n + pre[i]));
+  own.forEach((n, i) => {
+    const bars = el("div", {className: "bar"});
+    const a = el("i", {title: "Publicados: " + n}); a.style.width = (100 * n / max) + "%"; a.style.background = BCOL[i];
+    const p = el("i", {className: "pre", title: "Preprints: " + pre[i]}); p.style.width = (100 * pre[i] / max) + "%"; p.style.opacity = state.pre ? 1 : .55;
+    bars.append(a, p);
+    const row = el("div", {className: "row" + (state.b === String(i) ? " on" : "")}, [el("span", {className: "lab", text: BUCKETS[i][0]}), bars,
+      el("span", {className: "num", text: n + (state.pre ? pre[i] : 0), title: pre[i] + " preprints"})]);
     row.onclick = () => { state.b = state.b === String(i) ? "" : String(i); sync(); };
     box.append(row);
   });
@@ -118,7 +132,8 @@ function drawDist() {
 function drawSources() {
   const box = document.getElementById("src"); box.replaceChildren();
   sources.forEach(s => {
-    const mine = D.filter(r => r.s === s);
+    const mine = view().filter(r => r.s === s);
+    if (!mine.length) return;
     const parts = BUCKETS.map((b, i) => [mine.filter(r => bucket(r.c) === i).length, BCOL[i], b[0] + ": " + mine.filter(r => bucket(r.c) === i).length]);
     const row = el("div", {className: "row" + (state.s === s ? " on" : "")}, [el("span", {className: "lab", text: s}), bar(parts), el("span", {className: "num", text: mine.length})]);
     row.title = "Mediana: " + median(mine.map(r => r.c)) + " citas";
@@ -130,7 +145,7 @@ function drawSources() {
 }
 function drawTop() {
   const box = document.getElementById("top"); box.replaceChildren();
-  const top = [...D].sort((a, b) => b.c - a.c).slice(0, 10), max = top[0].c || 1;
+  const top = [...view()].sort((a, b) => b.c - a.c).slice(0, 10), max = top[0].c || 1;
   top.forEach(r => {
     const f = el("i"); f.style.width = (100 * r.c / max) + "%"; f.style.background = SCOL[r.s] || "#6f9bff";
     const bars = el("div", {className: "bar"}, [f]);
@@ -141,7 +156,7 @@ const link = r => {
   const url = r.d ? "https://doi.org/" + r.d : /^\d{4}\.\d{4,5}/.test(r.id) ? "https://arxiv.org/abs/" + r.id.replace(/v\d+$/, "") : "";
   return url ? el("a", {href: url, target: "_blank", rel: "noopener", text: r.t}) : el("span", {text: r.t});
 };
-const COLS = [["c", "Citas"], ["y", "Año"], ["s", "Fuente"], ["t", "Título"], ["v", "Publicado en"], ["k", "Cifra de"]];
+const COLS = [["c", "Citas"], ["y", "Año"], ["s", "Fuente"], ["t", "Título"], ["v", "Publicado en"], ["p", "Estado"], ["k", "Cifra de"]];
 function drawTable() {
   const head = document.getElementById("head"); head.replaceChildren();
   COLS.forEach(([k, name]) => {
@@ -150,26 +165,32 @@ function drawTable() {
     head.append(th);
   });
   const q = state.q.toLowerCase();
-  const rows = D.filter(r => (!state.s || r.s === state.s) && (state.b === "" || bucket(r.c) === +state.b)
+  const rows = view().filter(r => (!state.s || r.s === state.s) && (state.b === "" || bucket(r.c) === +state.b)
     && (!q || (r.t + " " + r.v).toLowerCase().includes(q)))
     .sort((a, b) => { const x = a[state.key] ?? "", y = b[state.key] ?? "";
       return (typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), "es")) * state.dir; });
-  document.getElementById("count").textContent = rows.length + " de " + D.length;
+  document.getElementById("count").textContent = rows.length + " de " + view().length;
   const body = document.getElementById("body"); body.replaceChildren();
   rows.forEach(r => {
     const pill = el("span", {className: "pill", text: r.s}); pill.style.background = SCOL[r.s] || "#6f9bff";
     body.append(el("tr", {}, [el("td", {className: "n", text: r.c}), el("td", {className: "m", text: r.y ?? ""}),
-      el("td", {}, [pill]), el("td", {}, [link(r)]), el("td", {className: "m", text: r.v}), el("td", {className: "m", text: r.k})]));
+      el("td", {}, [pill]), el("td", {}, [link(r)]), el("td", {className: "m", text: r.v}), el("td", {className: "m", text: r.p ? "preprint" : "publicado"}),
+      el("td", {className: "m", text: r.k})]));
   });
 }
-function sync() { document.getElementById("fs").value = state.s; document.getElementById("fb").value = state.b; drawDist(); drawSources(); drawTable(); }
+function sync() {
+  document.getElementById("fs").value = state.s; document.getElementById("fb").value = state.b;
+  drawCards(); drawDist(); drawSources(); drawTop(); drawTable();
+}
+document.getElementById("npre").textContent = D.filter(r => r.p).length;
+document.getElementById("withpre").onchange = e => { state.pre = e.target.checked; sync(); };
 sources.forEach(s => document.getElementById("fs").append(el("option", {value: s, text: s})));
 BUCKETS.forEach((b, i) => document.getElementById("fb").append(el("option", {value: i, text: b[0]})));
 document.getElementById("q").oninput = e => { state.q = e.target.value; drawTable(); };
 document.getElementById("fs").onchange = e => { state.s = e.target.value; sync(); };
 document.getElementById("fb").onchange = e => { state.b = e.target.value; sync(); };
 document.getElementById("reset").onclick = () => { Object.assign(state, {q: "", s: "", b: ""}); document.getElementById("q").value = ""; sync(); };
-drawTop(); sync();
+sync();
 </script></body></html>
 """
 
@@ -181,11 +202,16 @@ def _int(value):
         return None
 
 
+def is_preprint(row) -> bool:
+    """Sin revista ni congreso: OpenAlex solo lo sitúa en arXiv (o en ningún sitio)."""
+    return (row["publicado_en"] or "").strip().lower() in ("", "arxiv", "arxiv.org")
+
+
 def build_html(rows) -> str:
     """Página a partir de las filas de citas.csv. Sin cifra, el artículo no se muestra."""
     data = [{
         "c": int(r["citas"]), "y": _int(r["año"]), "s": r["fuente"], "t": r["titulo"], "d": r["doi"],
-        "v": r["publicado_en"], "id": r["id"],
+        "v": r["publicado_en"], "id": r["id"], "p": is_preprint(r),
         "k": "Semantic Scholar" if r["openalex"] == "Semantic Scholar" else "OpenAlex",
     } for r in rows if str(r["citas"]).strip() != ""]
     # "<" escapado: un título con "</script>" no puede cerrar la etiqueta.
