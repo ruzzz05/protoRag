@@ -170,6 +170,7 @@ Escribe `outputs\<fuente>\<id>\` (`metadata.json`, `chunks_v3.json`, PDF) y el r
 python pdf_chunks.py                # todos los que tienen PDF y no tienen chunks
 python pdf_chunks.py --limit 5      # solo 5, para probar
 python pdf_chunks.py <carpeta>      # uno concreto, por el nombre de su carpeta
+python pdf_chunks.py --separar      # en los ya hechos, saca de la ecuación el texto que se le pegó detrás
 ```
 
 PyMuPDF4LLM saca los bloques de cada página y se trocean con el mismo constructor que el LaTeX. GLM-OCR convierte las fórmulas a LaTeX y lee las páginas escaneadas.

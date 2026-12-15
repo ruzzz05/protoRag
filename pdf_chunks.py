@@ -11,6 +11,7 @@ Uso:
     --limit N   como mucho N artículos
     --force     rehacer los que ya se generaron desde PDF (los de LaTeX no se tocan)
     --no-ocr    sin GLM-OCR: las fórmulas quedan como texto y no se leen escaneos
+    --separar   en los ya generados, saca de la ecuación el texto que se le pegó detrás
 
 Cada chunk lleva "source_format": "pdf". Los campos que el PDF no guarda (refs, cites,
 labels) quedan vacíos.
@@ -98,6 +99,8 @@ def _split_headings(blocks):
 def build(blocks, article_id, version):
     """Bloques {"kind", "text", "page", "bbox"[, "latex"]} -> lista de chunks."""
     builder = protoV3._ChunkBuilder(article_id, version, {}, dict(protoV3._STATIC_ENV_TYPES))
+    # En PDF el "where ..." de después puede ser un párrafo entero: no se pega a la fórmula.
+    builder.merge_into_equations = False
     mode = "front"            # front, abstract, body o references
     caption = None            # pie de tabla pendiente de su tabla
     after_references = False
@@ -188,6 +191,45 @@ def build(blocks, article_id, version):
     for chunk in chunks:
         chunk["source_format"] = "pdf"
     return chunks
+
+
+def split_equation_tails(chunks):
+    """Separa de su ecuación el texto que se le pegó detrás, en chunks ya generados.
+
+    Solo las ecuaciones con LaTeX ("$$ ... $$"): lo que sigue al último "$$" pasa a un
+    párrafo propio. Devuelve (chunks nuevos, cuántas ecuaciones se separaron).
+    """
+    out, done = [], 0
+    for chunk in chunks:
+        text = chunk["text"].strip()
+        merged = chunk.get("merged_ids") or []
+        roles = chunk.get("merged_roles") or []
+        if (chunk["type"] != "equation" or not text.startswith("$$") or text.count("$$") < 2
+                or "continuation" not in roles):
+            out.append(chunk)
+            continue
+        head, tail = text.rsplit("$$", 1)
+        tail = tail.strip()
+        if not tail:
+            out.append(chunk)
+            continue
+        done += 1
+        # lead_in no puede haber (el texto empieza por $$); los ids absorbidos son continuaciones
+        ids = list(merged)
+        pieces = tail.split("\n")
+        if len(pieces) != len(ids):
+            pieces, ids = [tail], ids[:1]
+        kept = {k: v for k, v in chunk.items() if k not in ("merged_ids", "merged_roles")}
+        kept["text"] = head + "$$"
+        kept["refs"], kept["cites"] = [], []
+        out.append(kept)
+        for cid, piece in zip(ids, pieces):
+            number = re.search(r"_b(\d+)$", cid)
+            out.append({**kept, "chunk_id": cid, "type": "paragraph", "subtype": "continuation",
+                        "label": None, "title": None, "numbered": None, "labels": [],
+                        "text": piece.strip(), "part": None,
+                        "block_index": int(number[1]) if number else chunk["block_index"]})
+    return out, done
 
 
 # ------------------------------------------------------------------------- PDF
@@ -354,7 +396,24 @@ def main(argv=None):
     parser.add_argument("--force", action="store_true",
                         help="rehacer los generados desde PDF")
     parser.add_argument("--no-ocr", action="store_true", help="no usar GLM-OCR")
+    parser.add_argument("--separar", action="store_true",
+                        help="separar de su ecuación el texto pegado detrás, en los chunks "
+                             "ya generados desde PDF (sin OCR ni PDF)")
     args = parser.parse_args(argv)
+
+    if args.separar:
+        total = files = 0
+        for path in sorted(args.dir.glob("*/*/" + CHUNKS_FILE)):
+            if not _from_pdf(path):
+                continue
+            chunks, done = split_equation_tails(json.loads(path.read_text(encoding="utf-8")))
+            if done:
+                part = path.with_suffix(".part")
+                part.write_text(json.dumps(chunks, ensure_ascii=False, indent=2), encoding="utf-8")
+                part.replace(path)
+                total, files = total + done, files + 1
+        print(f"Ecuaciones separadas: {total} en {files} artículos.")
+        return {"separadas": total}
 
     ocr = None
     if not args.no_ocr:

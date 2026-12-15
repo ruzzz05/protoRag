@@ -114,6 +114,39 @@ class Build(unittest.TestCase):
                          ("A", "A.1", "appendix"))
 
 
+class EquationTails(unittest.TestCase):
+    WHERE = "where W is the weight matrix of the router and y is the output of the layer."
+
+    def blocks(self):
+        return [block("heading", "1\nMethod"), block("text", "The layer computes the output."),
+                block("formula", "y = Wx", latex="$$\ny = W x\n$$"),
+                block("text", self.WHERE), block("text", "Next we describe the training.")]
+
+    def test_text_after_a_formula_is_not_glued_to_it(self):
+        chunks = pdf_chunks.build(self.blocks(), "ieee_x", "v1")
+        [equation] = [c for c in chunks if c["type"] == "equation"]
+        self.assertNotIn("weight matrix", equation["text"])
+        self.assertNotIn("merged_ids", equation)
+        self.assertTrue(any(c["type"] == "paragraph" and "weight matrix" in c["text"]
+                            for c in chunks))
+
+    def test_already_glued_chunks_are_split(self):
+        old = {"chunk_id": "a_v1_sec1_b5", "arxiv_id": "a", "version": "v1", "section": "1",
+               "subsection": None, "section_title": "Method", "section_role": "body",
+               "type": "equation", "subtype": "display", "label": None, "title": None,
+               "numbered": False, "labels": [], "refs": [], "cites": [], "proves": None,
+               "text": "$$\ny = W x\n$$\n" + self.WHERE, "block_index": 5, "part": None,
+               "merged_ids": ["a_v1_sec1_b6"], "merged_roles": ["continuation"],
+               "source_format": "pdf"}
+        new, count = pdf_chunks.split_equation_tails([old])
+        self.assertEqual(count, 1)
+        self.assertEqual([c["type"] for c in new], ["equation", "paragraph"])
+        self.assertEqual(new[0]["text"], "$$\ny = W x\n$$")
+        self.assertEqual((new[1]["chunk_id"], new[1]["text"]), ("a_v1_sec1_b6", self.WHERE))
+        self.assertNotIn("merged_ids", new[0])
+        self.assertEqual(pdf_chunks.split_equation_tails(new), (new, 0))
+
+
 class RealPapers(unittest.TestCase):
     def test_letter_spaced_headings_of_elsevier(self):
         chunks = pdf_chunks.build([

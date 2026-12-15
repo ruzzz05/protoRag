@@ -606,6 +606,8 @@ class _ChunkBuilder:
         self.result_by_name: Dict[str, str] = {}
         self.last_result: Optional[str] = None
         self.role_override: Optional[str] = None
+        # False: el texto que sigue a una ecuación ("where ...") queda en su propio chunk.
+        self.merge_into_equations = True
 
     # -- emisión ----------------------------------------------------------
     def emit(self, ctype, subtype, text, label=None, title=None, numbered=None,
@@ -899,7 +901,8 @@ class _ChunkBuilder:
             if is_frag and ch["subtype"] == "continuation" and out:
                 prev = out[-1]
                 if (
-                    prev["type"] in ("equation", "paragraph")
+                    (prev["type"] == "paragraph"
+                     or (prev["type"] == "equation" and self.merge_into_equations))
                     and prev["part"] is None
                     and prev["section"] == ch["section"]
                     and prev["subsection"] == ch["subsection"]
