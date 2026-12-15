@@ -25,10 +25,11 @@ protoRag/
 ├── automatico.py       pasos tras la búsqueda: PDF a mano, chunks desde PDF e índice
 ├── mapa.py             mapa 3D del índice (index/mapa.html)
 ├── citas.py            número de citas de los artículos relevantes (OpenAlex)
+├── citas_html.py       página con gráficos y tabla de las citas (outputs/citas.html)
+├── recall.py           mide si la búsqueda encuentra lo esperado (recall@k)
 ├── index_meta.py       guarda y comprueba qué modelo creó el índice
 ├── retrieve.py         búsqueda híbrida BM25 + coseno con fusión RRF
 ├── rag.py              línea de comandos
-├── visualizar_embeddings.py
 ├── tests/              pruebas de protoRag y protoV3, sin red ni LM Studio
 ├── outputs/      la crea protoV3.py (no está en el repo)
 └── index/              la crea `rag.py index` (no está en el repo)
@@ -256,7 +257,23 @@ start index\mapa.html
 python citas.py
 ```
 
-Escribe `outputs\citas.csv` ordenado por citas. Busca por DOI y por título (para encontrar la versión publicada de un preprint). Sin clave, OpenAlex da una cuota diaria pequeña compartida por toda la red: la columna `titulo_comprobado` dice `no` en los que se quedaron sin buscar por título. Con una clave gratuita de [openalex.org](https://openalex.org/settings/api) en `.env` (`OPENALEX_API_KEY`) hay más cuota.
+Escribe `outputs\citas.csv` ordenado por citas y la página `outputs\citas.html` (doble clic para abrirla: gráficos por citas y por fuente, los 10 más citados y una tabla que se ordena y se filtra; funciona sin conexión). Para rehacer solo la página: `python citas_html.py`. Busca por DOI y por título (para encontrar la versión publicada de un preprint). Sin clave, OpenAlex frena las búsquedas por título: el programa reintenta y, si aun así quedan, la columna `titulo_comprobado` dice `no`; al volver a ejecutarlo sigue por esos. Para recalcular todo, borrar `citas.csv`. Conviene una clave gratuita de [openalex.org](https://openalex.org/settings/api) en `.env` (`OPENALEX_API_KEY`).
+
+## Medir la búsqueda (recall@k)
+
+```powershell
+python recall.py
+```
+
+Lee `eval/preguntas.json` (todavía hay que crearlo), una lista así:
+
+```json
+[{"pregunta": "How many LoRA modules does LoRALib include?",
+  "articulo": "springer_10.1007_978-981-92-8125-1_11",
+  "texto": "680 LoRA modules"}]
+```
+
+`texto` es opcional y debe aparecer en el fragmento recuperado. Muestra recall@1, @3, @5, @10, MRR y las preguntas que fallan. Con `--index <carpeta>` evalúa otro índice y con `--solo-bm25` no necesita LM Studio.
 
 ## Cómo funciona
 

@@ -1727,22 +1727,18 @@ def resolve_sources(value):
 
 def _dedupe_keys(paper):
     """Claves por las que dos resultados se consideran el mismo artículo."""
-    keys = []
-    if paper.doi:
-        keys.append("doi:" + paper.doi.lower())
-    title = re.sub(r"[^a-z0-9]+", "", paper.title.lower())
-    if title:
-        keys.append("title:" + title)
-    return keys
+    return registro.aliases(paper.doi, paper.title)
 
 
-def collect_papers(sources, keywords, max_results, status=None):
+def collect_papers(sources, keywords, max_results, status=None, counts=None):
     """Busca en cada fuente elegida y une los repetidos (por DOI o título).
 
     Cada artículo devuelto lleva `found_in`: las fuentes donde apareció; la primera
     es la que se usa para guardarlo. Si se pasa `status`, se anota por fuente si
-    la búsqueda fue bien, falló o se omitió por falta de clave.
+    la búsqueda fue bien, falló o se omitió por falta de clave. Si se pasa
+    `counts`, se anota en "repetidos" cuántos resultados se unieron a otro.
     """
+    found = 0
     seen = {}
     collected = []
     for number, src in enumerate(sources, start=1):
@@ -1778,6 +1774,7 @@ def collect_papers(sources, keywords, max_results, status=None):
                 note += f"  ({empty} sin abstract)"
             ui.line(f"{label} {len(results)} resultados en "
                     f"{duration(time.time() - started)}{note}")
+        found += len(results)
         for paper in results:
             keys = _dedupe_keys(paper)
             original = next((seen[k] for k in keys if k in seen), None)
@@ -1789,6 +1786,8 @@ def collect_papers(sources, keywords, max_results, status=None):
                 collected.append(paper)
             for k in keys:
                 seen.setdefault(k, original if original is not None else paper)
+    if counts is not None:
+        counts["repetidos"] = found - len(collected)
     return collected
 
 
@@ -1958,7 +1957,9 @@ async def run_search(args, registry):
     if imported:
         ui.line(f"Registro: {imported} veredictos recuperados de búsquedas anteriores")
     ui.step(1, "BÚSQUEDA (el LLM aún no trabaja)")
-    papers = collect_papers(sources, keywords, args.max_results or NO_LIMIT, status=status)
+    counts = {}
+    papers = collect_papers(sources, keywords, args.max_results or NO_LIMIT,
+                            status=status, counts=counts)
 
     name = args.name or " ".join(keywords)
     run_dir = resultados.make_run_dir(output_dir, name)
@@ -1970,6 +1971,7 @@ async def run_search(args, registry):
         "queries": {source: describe_query(source, keywords) for source in sources},
         "max_results": args.max_results or "sin límite",
         "status": status,
+        "repetidos": counts["repetidos"],
         "context_file": (os.path.relpath(args.context_file, BASE_DIR)
                          if args.context_file else None),
         "require": args.require,
@@ -2012,7 +2014,8 @@ async def run_search(args, registry):
 
     resultados.save_run(run_dir, info, records)
     ui.step(2, "FILTRO PREVIO Y REGISTRO (sin LLM)")
-    ui.line(f"        {len(records)} artículos sin repetidos")
+    ui.line(f"        {len(records)} artículos sin repetidos "
+            f"({counts['repetidos']} repetidos unidos)")
     if args.require:
         ui.line(f"        términos del filtro: {', '.join(args.require)}")
         ui.line(f"        {len(records) - len(candidates)} descartados por el filtro")

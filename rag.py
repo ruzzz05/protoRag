@@ -12,7 +12,7 @@ import sys
 from config import CTX_MAX_CHARS, LLM_MODEL, LM_API_KEY, LM_BASE_URL
 
 SYSTEM_PROMPT = (
-    "Eres un asistente que responde preguntas sobre artículos de arXiv. "
+    "Eres un asistente que responde preguntas sobre artículos científicos. "
     "Usa SOLO los fragmentos de contexto. Responde en el idioma de la pregunta. "
     "Cita cada afirmación con el número del fragmento, p. ej. [2]. "
     "Si la respuesta no está en el contexto, dilo explícitamente. "
@@ -20,10 +20,22 @@ SYSTEM_PROMPT = (
 )
 
 
+SOURCES = {"ieee_": "IEEE", "sciencedirect_": "Science Direct", "springer_": "Springer"}
+
+
+def source_id(ident: str) -> str:
+    """'ieee_10.1109_X' -> 'IEEE:10.1109/X'; los de arXiv quedan 'arXiv:<id>'."""
+    for prefix, name in SOURCES.items():
+        if ident.startswith(prefix):
+            # La carpeta cambia por "_" la barra que separa el prefijo del DOI.
+            return f"{name}:{ident[len(prefix):].replace('_', '/', 1)}"
+    return f"arXiv:{ident}"
+
+
 def format_context(hits: list[dict]) -> str:
     blocks = []
     for n, h in enumerate(hits, 1):
-        where = f"arXiv:{h['arxiv_id']}"
+        where = source_id(h["arxiv_id"])
         if h.get("section"):
             where += f" | sec. {h['section']} {h.get('section_title') or ''}".rstrip()
         where += f" | {h.get('label') or h['type']} ({h['type']})"
@@ -34,7 +46,7 @@ def format_context(hits: list[dict]) -> str:
 def print_hits(hits: list[dict]) -> None:
     for n, h in enumerate(hits, 1):
         cos = f"{h['cos']:.4f}" if h["cos"] is not None else "n/a"
-        print(f"[{n}] rrf={h['rrf']:.4f} cos={cos} arXiv:{h['arxiv_id']} "
+        print(f"[{n}] rrf={h['rrf']:.4f} cos={cos} {source_id(h['arxiv_id'])} "
               f"{h.get('label') or ''} ({h['type']}/{h.get('subtype')})")
         print(f"    {h['text'][:300]}")
         print()
@@ -91,7 +103,7 @@ def main() -> None:
         print(answer(args.question, hits))
         print("\nFuentes:")
         for n, h in enumerate(hits, 1):
-            print(f"  [{n}] arXiv:{h['arxiv_id']} {h.get('label') or h['type']}")
+            print(f"  [{n}] {source_id(h['arxiv_id'])} {h.get('label') or h['type']}")
 
 
 if __name__ == "__main__":

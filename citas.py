@@ -6,6 +6,9 @@ Escribe <datos>/citas.csv, ordenado de más a menos citado. Cada artículo se bu
 (en arXiv, el DOI 10.48550/arXiv.<id>) y, además, por título: si hay una versión publicada
 del mismo trabajo con más citas, se usa esa cifra. "citas" vacío = no está en OpenAlex.
 
+Si ya hay un citas.csv, los títulos comprobados no se vuelven a buscar: cada ejecución avanza
+por donde se quedó la anterior. Para recalcular todo, borrar el fichero.
+
 No envía datos personales: solo DOI y títulos. OPENALEX_API_KEY, si está, se usa.
 """
 import csv
@@ -13,10 +16,12 @@ import json
 import os
 import re
 import sys
+import time
 import unicodedata
 import urllib.parse
 from pathlib import Path
 
+import citas_html
 import pdfs
 import registro
 import resultados
@@ -24,6 +29,8 @@ from config import DATA_DIR
 
 API = "https://api.openalex.org/works"
 BATCH = 100          # DOI por petición: cada petición gasta cuota diaria
+RETRIES = 4          # sin clave, OpenAlex pide a veces esperar unos segundos
+RETRY_WAIT = 15
 FIELDS = "id,doi,title,cited_by_count,publication_year,primary_location,authorships"
 COLUMNS = ["citas", "año", "fuente", "titulo", "doi", "publicado_en", "titulo_comprobado", "openalex", "id"]
 
@@ -53,7 +60,12 @@ def _query(filtering, per_page):
     params = {"filter": filtering, "per-page": per_page, "select": FIELDS}
     if os.environ.get("OPENALEX_API_KEY"):
         params["api_key"] = os.environ["OPENALEX_API_KEY"]
-    status, _, body, _ = pdfs.http_get(API + "?" + urllib.parse.urlencode(params))
+    url = API + "?" + urllib.parse.urlencode(params)
+    for attempt in range(RETRIES + 1):
+        status, _, body, _ = pdfs.http_get(url)
+        if status != 429 or attempt == RETRIES:
+            break
+        time.sleep(RETRY_WAIT)
     if status != 200:
         raise CitasError(f"OpenAlex respondió HTTP {status}")
     return json.loads(body).get("results") or []
@@ -75,8 +87,14 @@ def _same_work(record, work):
     return not mine or bool(mine & theirs)
 
 
-def count(records, show=lambda *_: None):
-    """Filas ordenadas de más a menos citado."""
+def _as_work(row):
+    """La cifra de una ejecución anterior, con la forma de una ficha de OpenAlex."""
+    return {"id": row["openalex"], "cited_by_count": int(row["citas"]),
+            "primary_location": {"source": {"display_name": row["publicado_en"]}}}
+
+
+def count(records, show=lambda *_: None, previous=None):
+    """Filas ordenadas de más a menos citado. `previous`: filas anteriores por id."""
     dois = {}
     for record in records:
         doi = _doi_of(record)
@@ -95,7 +113,12 @@ def count(records, show=lambda *_: None):
         found = [dois[_doi_of(record)]] if dois.get(_doi_of(record)) else []
         # Por título: arXiv suele tener otra ficha para la versión publicada.
         checked = "no hace falta"
-        if record["source"] == "arxiv" or not found:
+        before = (previous or {}).get(record["id"]) or {}
+        if before.get("citas"):
+            found.append(_as_work(before))
+        if before.get("titulo_comprobado") == "si":
+            checked = "si"
+        elif record["source"] == "arxiv" or not found:
             checked = "no"
             title = " ".join(_words(record["title"]))
             if title and searching:
@@ -136,12 +159,17 @@ def relevant_articles(data_dir):
 
 def run(data_dir=DATA_DIR, show=lambda *_: None):
     records = relevant_articles(data_dir)
-    rows = count(records, show=show)
     path = Path(data_dir) / "citas.csv"
+    previous = {}
+    if path.is_file():
+        with open(path, newline="", encoding="utf-8-sig") as f:
+            previous = {row["id"]: row for row in csv.DictReader(f, delimiter=";")}
+    rows = count(records, show=show, previous=previous)
     with open(path, "w", newline="", encoding="utf-8-sig") as f:
         writer = csv.DictWriter(f, fieldnames=COLUMNS, delimiter=";")
         writer.writeheader()
         writer.writerows(rows)
+    citas_html.write_html(path)
     return path
 
 
@@ -160,7 +188,7 @@ def main():
     unchecked = sum(r["titulo_comprobado"] == "no" for r in rows)
     if unchecked:
         print(f"  Sin buscar por título (falta cuota): {unchecked}. Pueden tener más citas "
-              "de las que figuran; repite mañana o con OPENALEX_API_KEY.")
+              "de las que figuran; repite más tarde (sigue donde se quedó) o con OPENALEX_API_KEY.")
     for label, low, high in (("sin citas", 0, 0), ("1-4", 1, 4), ("5-19", 5, 19),
                              ("20 o más", 20, 10 ** 9)):
         print(f"  {label:>9}: {sum(low <= c <= high for c in known)}")
@@ -168,6 +196,7 @@ def main():
     for row in rows[:10]:
         print(f"  {row['citas']:>4}  {row['año']}  {row['titulo'][:80]}")
     print(f"Tabla completa: {path}")
+    print(f"Página con gráficos: {path.with_suffix('.html')}")
 
 
 if __name__ == "__main__":

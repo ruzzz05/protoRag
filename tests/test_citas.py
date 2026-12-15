@@ -16,6 +16,9 @@ import resultados  # noqa: E402
 from protoV3 import PaperRecord  # noqa: E402
 
 
+citas.RETRY_WAIT = 0
+
+
 def record(source, ident, title, doi=None, authors=("Ana Pérez",)):
     r = resultados.new_record(PaperRecord(source, ident, title, authors=list(authors), doi=doi))
     r.update(relevant=True)
@@ -105,6 +108,31 @@ class DailyQuota(unittest.TestCase):
         with mock.patch.object(citas.pdfs, "http_get", web):
             citas.count(records)
         self.assertEqual(len(web.urls), 2)
+
+
+class Retries(unittest.TestCase):
+    def test_a_temporary_429_is_retried(self):
+        web = FakeOpenAlex(by_doi=[work("Kept", 5, "10.1/a")])
+        answers = iter([(429, {}, b"", "u")])
+
+        def flaky(url, headers=None):
+            return next(answers, None) or web(url, headers)
+
+        with mock.patch.object(citas.pdfs, "http_get", flaky):
+            [row] = citas.count([record("ieee", "ieee_a", "Kept", doi="10.1/a")])
+        self.assertEqual(row["citas"], 5)
+
+
+class Resume(unittest.TestCase):
+    def test_checked_titles_are_not_searched_again_and_counts_are_kept(self):
+        web = FakeOpenAlex()
+        previous = {"2404.15159v3": {"citas": "40", "titulo_comprobado": "si",
+                                     "openalex": "W40", "publicado_en": "ACL"}}
+        with mock.patch.object(citas.pdfs, "http_get", web):
+            [row] = citas.count([record("arxiv", "2404.15159v3", "Paper")], previous=previous)
+        self.assertEqual((row["citas"], row["titulo_comprobado"], row["publicado_en"]),
+                         (40, "si", "ACL"))
+        self.assertFalse([u for u in web.urls if "title.search" in u])
 
 
 class Command(unittest.TestCase):

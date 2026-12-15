@@ -167,7 +167,8 @@ def summary_markdown(info, records):
         f"**Total sin repetidos: {len(records)}**. Relevantes: {count(True)}. "
         f"Rechazados por el LLM: {count(False)}. Sin evaluar: {count(None)}."
         + (f" Descartados por el filtro previo: {filtered}." if require else "")
-        + (f" Ya revisados en sesiones anteriores: {reviewed}." if reviewed else ""),
+        + (f" Ya revisados en sesiones anteriores: {reviewed}." if reviewed else "")
+        + (f" Repetidos unidos: {info['repetidos']}." if info.get("repetidos") is not None else ""),
         "",
         "## Por año",
         "",

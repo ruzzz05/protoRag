@@ -30,9 +30,13 @@ def aliases(doi, title):
     keys = []
     if doi:
         keys.append("doi:" + doi.lower())
-    normalized = re.sub(r"[^a-z0-9]+", "", (title or "").lower())
-    if normalized:
-        keys.append("title:" + normalized)
+    lower = (title or "").lower()
+    # "&" cuenta como "and". La forma sin "&" se mantiene para reconocer los
+    # artículos anotados antes de este cambio.
+    for variant in dict.fromkeys((lower.replace("&", " and "), lower)):
+        normalized = re.sub(r"[^a-z0-9]+", "", variant)
+        if normalized and "title:" + normalized not in keys:
+            keys.append("title:" + normalized)
     return keys
 
 

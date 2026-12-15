@@ -34,7 +34,8 @@ import resultados
 
 logger = logging.getLogger(__name__)
 
-BASE_URL = "http://localhost:23119"
+# Con "localhost", Windows prueba antes IPv6 y cada petición tarda más.
+BASE_URL = "http://127.0.0.1:23119"
 LIBRARY = "/api/users/0"          # 0 = el usuario local
 ROOT_COLLECTION = "protoV3"
 REJECTED_COLLECTION = "Rechazados"
@@ -205,7 +206,7 @@ class ZoteroClient:
             return
         body = upload.get("prefix", "").encode() + content + upload.get("suffix", "").encode()
         status, _, _ = self._send(
-            "POST", upload["url"], {"Content-Type": upload["contentType"]}, body, timeout=300)
+            "POST", upload["url"].replace("//localhost:", "//127.0.0.1:"), {"Content-Type": upload["contentType"]}, body, timeout=300)
         if status not in (200, 201, 204):
             raise ZoteroError(f"Falló la subida de {filename} (HTTP {status})")
         self._write("POST", f"{LIBRARY}/items/{key}/file", form,
@@ -218,7 +219,7 @@ def _match_keys(doi, title):
     keys = []
     if doi:
         keys.append("doi:" + doi.lower())
-    normalized = re.sub(r"[^a-z0-9]+", "", (title or "").lower())
+    normalized = re.sub(r"[^a-z0-9]+", "", (title or "").lower().replace("&", " and "))
     if normalized:
         keys.append("title:" + normalized)
     return keys
