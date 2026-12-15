@@ -40,11 +40,11 @@ td{padding:6px;border-bottom:1px solid #20263d;vertical-align:top}.m{color:#8d97
 a{color:#8fb1ff;text-decoration:none}.note{color:#7b86a3;font-size:12px;margin-top:8px}
 </style></head><body>
 <h1>Filtro de calidad de los artículos publicados</h1>
-<div class="sub">Generado el __DATE__ · revistas por cuartil JCR (pasan Q1 y Q2) · congresos por rango ICORE 2026 (pasan A* y A). Los preprints sin versión publicada no entran.</div>
+<div class="sub">Generado el __DATE__ · revistas por cuartil JCR, o Scimago si JCR no las tiene (pasan Q1 y Q2) · congresos por rango ICORE 2026 (pasan A* y A). Los preprints sin versión publicada no entran.</div>
 <div class="cards" id="cards"></div>
 <div class="panel"><h2>Motivo (clic para filtrar la tabla)</h2><div id="why"></div></div>
 <div class="panel"><div class="tools"><input id="q" placeholder="Buscar por título o revista..."><select id="fd"><option value="">Todas las decisiones</option><option>pasa</option><option>revisar</option><option>no pasa</option></select><button id="reset">Quitar filtros</button><span class="m" id="count"></span></div>
-<div style="max-height:560px;overflow:auto"><table><thead><tr><th>Decisión</th><th>Citas</th><th>Título</th><th>Publicado en</th><th>JCR</th><th>ICORE</th><th>Motivo</th></tr></thead><tbody id="body"></tbody></table></div>
+<div style="max-height:560px;overflow:auto"><table><thead><tr><th>Decisión</th><th>Citas</th><th>Título</th><th>Publicado en</th><th>JCR</th><th>Scimago</th><th>ICORE</th><th>Motivo</th></tr></thead><tbody id="body"></tbody></table></div>
 <div class="note">«Revisar» = no se puede decidir solo: congreso fuera de ICORE, colección de libros (no se sabe el congreso), revista sin JCR o sin cuartil todavía.</div></div>
 <script>
 const D = __DATA__;
@@ -75,7 +75,7 @@ function table() {
   rows.forEach(r => {
     const t = el("td", {}, [r.doi ? el("a", {href: "https://doi.org/" + r.doi, target: "_blank", rel: "noopener", textContent: r.titulo}) : document.createTextNode(r.titulo)]);
     body.append(el("tr", {}, [el("td", {}, [el("span", {className: "tag " + cls(r.decision), textContent: r.decision})]), el("td", {textContent: r.citas}), t,
-      el("td", {className: "m", textContent: r.publicado_en}), el("td", {textContent: r.jcr}), el("td", {textContent: r.icore}), el("td", {className: "m", textContent: r.motivo})]));
+      el("td", {className: "m", textContent: r.publicado_en}), el("td", {textContent: r.jcr}), el("td", {textContent: r.scimago}), el("td", {textContent: r.icore}), el("td", {className: "m", textContent: r.motivo})]));
   });
   document.getElementById("count").textContent = rows.length + " de " + D.length;
 }
@@ -100,7 +100,7 @@ const f = document.getElementById(b.dataset.t); f.classList.add("on"); if (f.dat
 
 
 def build_calidad(rows):
-    data = [{k: r[k] for k in ("decision", "motivo", "jcr", "icore", "citas", "titulo", "publicado_en", "doi")}
+    data = [{k: r[k] for k in ("decision", "motivo", "jcr", "scimago", "icore", "citas", "titulo", "publicado_en", "doi")}
             for r in rows]
     blob = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")
     return CALIDAD.replace("__DATA__", blob).replace("__DATE__", datetime.now().strftime("%d/%m/%Y"))

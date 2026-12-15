@@ -54,6 +54,24 @@ class Classify(unittest.TestCase):
         self.assertEqual(self.go("IEEE Int. Conference on Acoustics, Speech and Signal", "conference")["decision"], "revisar")
         self.assertIn("no está en ICORE", self.go("Some Local Congress", "conference")["motivo"])
 
+    def test_scimago_decides_journals_that_jcr_lacks(self):
+        scimago = {"28358856": ("Transactions on Machine Learning Research", "journal", "Q2"),
+                   "11112222": ("Quartile-less Journal", "journal", "-")}
+        out = calidad.classify(row("TMLR"), "journal", "2835-8856", JCR, ICORE, scimago)
+        self.assertEqual((out["decision"], out["scimago"], out["jcr"]), ("pasa", "Q2", ""))
+        none = calidad.classify(row("Q"), "journal", "1111-2222", JCR, ICORE, scimago)
+        self.assertEqual(none["decision"], "revisar")
+        self.assertIn("sin cuartil", none["motivo"])
+
+    def test_scimago_does_not_override_icore_and_proceedings_have_no_quartile(self):
+        scimago = {calidad.name_key("Some Local Congress"): ("Some Local Congress", "conference and proceedings", "-")}
+        out = calidad.classify(row("Some Local Congress"), "conference", "", JCR, ICORE, scimago)
+        self.assertEqual(out["decision"], "revisar")
+        self.assertIn("sin cuartil", out["motivo"])
+        top = calidad.classify(row("International Conference on Learning Representations"), "conference",
+                               "", JCR, ICORE, scimago)
+        self.assertEqual(top["decision"], "pasa")
+
     def test_book_series_cannot_be_decided(self):
         out = self.go("Lecture notes in computer science", "book series")
         self.assertEqual(out["decision"], "revisar")
@@ -82,9 +100,18 @@ class Files(unittest.TestCase):
             self.assertNotIn("N/A", table)
             self.assertIn(calidad.name_key("NEURAL NETWORKS"), table)
 
+    def test_loads_scimago_with_issn_without_hyphen(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "scimagojr 2025.csv"
+            path.write_text('Rank;Sourceid;Title;Type;Issn;SJR Best Quartile\n'
+                            '1;1;"Foo Journal";journal;"15424863, 00079235";Q1\n', encoding="utf-8-sig")
+            table = calidad.load_scimago(path)
+            self.assertEqual(table["00079235"][2], "Q1")
+            self.assertEqual(table[calidad.name_key("Foo Journal")][1], "journal")
+
 
 class Panel(unittest.TestCase):
-    ROWS = [{"decision": "pasa", "motivo": "revista JCR Q1", "jcr": "Q1", "icore": "", "citas": "3",
+    ROWS = [{"decision": "pasa", "motivo": "revista JCR Q1", "jcr": "Q1", "scimago": "", "icore": "", "citas": "3",
              "titulo": "A </script> title", "publicado_en": "Neural Networks", "doi": "10.1/x"}]
 
     def test_quality_page_keeps_titles_from_closing_the_script(self):

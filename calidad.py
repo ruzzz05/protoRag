@@ -3,15 +3,18 @@
 Para cada artículo de outputs/citas.csv con revista o congreso, mira en OpenAlex de qué
 tipo es el origen (revista, congreso o colección de libros) y le pone:
   - revistas: el cuartil JIF de JCR (Q1 a Q4), cruzando por ISSN;
-  - congresos: el rango ICORE (A*, A, B, C), cruzando por las siglas.
+  - congresos: el rango ICORE (A*, A, B, C), cruzando por las siglas;
+  - revistas que JCR no tiene: el cuartil SJR de Scimago (en su lista las actas de
+    congreso no traen cuartil, así que a los congresos solo les sirve para saber si figuran).
 Pasan las revistas Q1 y Q2 y los congresos A* y A. Lo que no se puede decidir
-(revista sin JCR, congreso fuera de ICORE, colección donde no se sabe qué congreso es)
+(revista sin cuartil, congreso fuera de ICORE, colección donde no se sabe qué congreso es)
 queda como «revisar». Los preprints sin versión publicada no entran aquí.
 
 Datos de entrada, en la carpeta de datos y sin subir a GitHub (JCR es de pago):
   jcr_revistas.csv  columnas issn;eissn;cuartil;... Salen del filtro por ISSN de
                     https://jcr.clarivate.com/jcr/browse-journals
   icore2026.csv     export oficial de https://portal.core.edu.au/conf-ranks/ (ICORE2026)
+  scimagojr 2025.csv  «Download data» de https://www.scimagojr.com/journalrank.php (opcional)
 Salida: calidad.csv.
 
 Uso: python calidad.py
@@ -29,7 +32,7 @@ import pdfs
 from config import DATA_DIR
 
 API = "https://api.openalex.org/works"
-COLUMNS = ["decision", "motivo", "tipo", "jcr", "icore", "citas", "titulo", "publicado_en",
+COLUMNS = ["decision", "motivo", "tipo", "jcr", "scimago", "icore", "citas", "titulo", "publicado_en",
            "issn", "icore_nombre", "doi", "id"]
 JOURNAL_PASS, CONFERENCE_PASS = {"Q1", "Q2"}, {"A*", "A"}
 
@@ -80,6 +83,23 @@ def load_icore(path):
     return found
 
 
+def load_scimago(path):
+    """{ISSN sin guion o nombre: (título, tipo, cuartil SJR)} del CSV de Scimago."""
+    found = {}
+    with open(path, newline="", encoding="utf-8-sig") as f:
+        for row in csv.DictReader(f, delimiter=";"):
+            value = (row["Title"], row["Type"], row["SJR Best Quartile"])
+            for issn in re.findall(r"[0-9]{7}[0-9X]", row["Issn"]):
+                found[issn] = value
+            found.setdefault(name_key(row["Title"]), value)
+    return found
+
+
+def _scimago(table, issn, venue):
+    digits = (issn or "").replace("-", "")
+    return table.get(digits) or table.get(name_key(venue))
+
+
 def is_preprint(row):
     return citas_html.is_preprint(row)
 
@@ -91,10 +111,24 @@ def acronym(venue):
     return None
 
 
-def classify(row, kind, issn, jcr, icore):
+def _by_scimago(out, quartile, what):
+    out["scimago"] = quartile
+    return ("pasa" if quartile in JOURNAL_PASS else "no pasa"), f"{what}; Scimago {quartile}"
+
+
+def _without_jcr(out, match, found):
+    """Revista sin cuartil en JCR: se mira Scimago."""
+    base = "revista nueva en JCR, sin cuartil aún" if match else "revista que no figura en JCR"
+    if found and found[2] in ("Q1", "Q2", "Q3", "Q4"):
+        return _by_scimago(out, found[2], base)
+    return "revisar", base + ("; en Scimago sin cuartil" if found else "")
+
+
+def classify(row, kind, issn, jcr, icore, scimago=None):
     """Fila de citas.csv + tipo de origen en OpenAlex -> fila de calidad.csv."""
     venue = row["publicado_en"]
-    out = {"tipo": kind, "jcr": "", "icore": "", "icore_nombre": "", "issn": issn or "",
+    scimago = scimago or {}
+    out = {"tipo": kind, "jcr": "", "scimago": "", "icore": "", "icore_nombre": "", "issn": issn or "",
            "citas": row["citas"], "titulo": row["titulo"], "publicado_en": venue,
            "doi": row["doi"], "id": row["id"]}
     acr = acronym(venue)
@@ -105,10 +139,8 @@ def classify(row, kind, issn, jcr, icore):
             decision, why = "pasa", f"revista JCR {out['jcr']}"
         elif out["jcr"] in ("Q3", "Q4"):
             decision, why = "no pasa", f"revista JCR {out['jcr']}"
-        elif match:
-            decision, why = "revisar", "revista nueva en JCR, aún sin cuartil"
         else:
-            decision, why = "revisar", "revista que no figura en JCR"
+            decision, why = _without_jcr(out, match, _scimago(scimago, issn, venue))
     elif kind == "book series":
         decision, why = "revisar", "colección de libros: no se sabe qué congreso es"
     else:
@@ -121,7 +153,13 @@ def classify(row, kind, issn, jcr, icore):
         elif rank:
             decision, why = "revisar", f"congreso ICORE «{rank}»: sin letra"
         else:
-            decision, why = "revisar", "congreso que no está en ICORE"
+            found = _scimago(scimago, issn, venue)
+            if found and found[2] in ("Q1", "Q2", "Q3", "Q4"):
+                decision, why = _by_scimago(out, found[2], "congreso fuera de ICORE")
+            elif found:
+                decision, why = "revisar", "congreso fuera de ICORE; en Scimago pero sin cuartil"
+            else:
+                decision, why = "revisar", "congreso que no está en ICORE"
     out["decision"], out["motivo"] = decision, why
     return out
 
@@ -154,11 +192,13 @@ def run(data_dir=DATA_DIR, key=None):
     with open(data_dir / "citas.csv", newline="", encoding="utf-8-sig") as f:
         rows = [r for r in csv.DictReader(f, delimiter=";") if not is_preprint(r)]
     jcr, icore = load_jcr(data_dir / "jcr_revistas.csv"), load_icore(data_dir / "icore2026.csv")
+    scimago_file = next(iter(sorted(data_dir.glob("scimagojr*.csv"))), None)
+    scimago = load_scimago(scimago_file) if scimago_file else {}
     sources = fetch_sources(rows, key)
     out = []
     for r in rows:
         kind, issn = sources.get(r["openalex"].rsplit("/", 1)[-1], ("sin dato", ""))
-        out.append(classify(r, kind, issn, jcr, icore))
+        out.append(classify(r, kind, issn, jcr, icore, scimago))
     out.sort(key=lambda r: (["pasa", "revisar", "no pasa"].index(r["decision"]), -int(r["citas"] or 0)))
     with open(data_dir / "calidad.csv", "w", newline="", encoding="utf-8-sig") as f:
         writer = csv.DictWriter(f, fieldnames=COLUMNS, delimiter=";")
